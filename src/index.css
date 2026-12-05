@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-slate-950 text-slate-100 font-sans antialiased;
+  }
+  /* Visible focus for every interactive element */
+  :focus-visible {
+    outline: 3px solid #38bdf8;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+/* Spider silk: drawn from one index/node to the other each step */
+.silk {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: silk-draw 0.6s ease-out forwards;
+}
+.silk-rung {
+  opacity: 0;
+  animation: silk-fade 0.4s 0.35s ease-out forwards;
+}
+.actor {
+  transition: transform 0.4s ease-in-out, opacity 0.2s;
+}
+@keyframes silk-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes silk-fade {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .silk {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .silk-rung {
+    animation: none;
+    opacity: 1;
+  }
+  .actor {
+    transition: none;
+  }
+}
