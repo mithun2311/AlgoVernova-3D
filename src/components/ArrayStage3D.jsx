@@ -52,10 +52,10 @@ function makeLabelTexture(text, bgColor = 'transparent', textColor = '#ffffff', 
   return tex;
 }
 
-export default function ArrayStage3D({ step, skin, isLast, resetNonce }) {
+export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, resetNonce }) {
   const mountRef = useRef(null);
-  const stateRef = useRef({ step, skin, isLast });
-  stateRef.current = { step, skin, isLast };
+  const stateRef = useRef({ step, skin, isLast, isSleeping });
+  stateRef.current = { step, skin, isLast, isSleeping };
 
   const controlsRef = useRef(null);
   const cameraRef = useRef(null);
@@ -180,6 +180,41 @@ export default function ArrayStage3D({ step, skin, isLast, resetNonce }) {
     const examB = createExamCone3D(0xa3e635);
 
     scene.add(spider.root, cat.root, puppy.root, pawBadge, boneBadge, examA, examB);
+
+    // Floating Zzz sprites for sleeping Cat & Dog before clicking Play
+    const zzzSprites = ['Z', 'z', 'z'].map((ch, idx) => {
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: makeLabelTexture(ch, 'transparent', '#bae6fd', 92 - idx * 14),
+          transparent: true,
+          depthTest: false,
+        })
+      );
+      sp.scale.set(0.45 - idx * 0.06, 0.24 - idx * 0.03, 1);
+      sp.visible = false;
+      scene.add(sp);
+      return sp;
+    });
+
+    // Optional real-photo cutout sprites (/actors/cat.png, dog.png, spider.png)
+    const photoSprites = {};
+    const texLoader = new THREE.TextureLoader();
+    [['cat', '/actors/cat.png', 2.0], ['puppy', '/actors/dog.png', 2.1], ['spider', '/actors/spider.png', 2.4]].forEach(([id, url, h]) => {
+      texLoader.load(
+        url,
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          const aspect = (tex.image?.width || 1) / Math.max(1, tex.image?.height || 1);
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+          sp.scale.set(h * aspect, h, 1);
+          sp.visible = false;
+          scene.add(sp);
+          photoSprites[id] = { sp, h, w: h * aspect };
+        },
+        undefined,
+        () => {} // fallback silently to 3D models if no custom image in public/actors/
+      );
+    });
 
     // dust puffs (dog kicks them up while pushing bars)
     const dust = [];
@@ -313,7 +348,7 @@ export default function ArrayStage3D({ step, skin, isLast, resetNonce }) {
       animId = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
-      const { step: st, skin: sk, isLast: done } = stateRef.current;
+      const { step: st, skin: sk, isLast: done, isSleeping: sleeping } = stateRef.current;
 
       if (st && Array.isArray(st.arr)) {
         const arr = st.arr;
@@ -448,6 +483,8 @@ export default function ArrayStage3D({ step, skin, isLast, resetNonce }) {
         examB.visible = isExam && !!pB;
         webBeam1.visible = false;
         webBeam2.visible = false;
+        zzzSprites.forEach((z) => (z.visible = false));
+        Object.values(photoSprites).forEach((p) => (p.sp.visible = false));
 
         // =========== SPIDER-MAN: hangs from silk, web-zips bars through the air ===========
         if (isSpider) {
@@ -495,27 +532,46 @@ export default function ArrayStage3D({ step, skin, isLast, resetNonce }) {
           }
         }
 
-        // =========== CAT: stands at a 3/4 front-side angle (never shows its back!) and bats bars with paws ===========
+        function showZzz(basePos) {
+          zzzSprites.forEach((sp, k) => {
+            const phase = (t * 0.65 + k * 0.33) % 1;
+            sp.visible = true;
+            sp.position.set(basePos.x + 0.25 + phase * 0.45, basePos.y + 1.05 + phase * 0.9, basePos.z + 0.2);
+            sp.material.opacity = Math.sin(phase * Math.PI);
+          });
+        }
+
+        // =========== CAT: sleeps with Zzz until Play, then plants paws and pushes blocks realistically ===========
         if (isCat) {
-          if (pA) {
+          if (sleeping) {
+            cat.root.position.lerp(new THREE.Vector3(-2.6, -0.18 + Math.sin(t * 1.8) * 0.015, 0.95), dt * 8);
+            cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, 0.35, dt * 8);
+            cat.body.rotation.x = THREE.MathUtils.lerp(cat.body.rotation.x, 0.14, dt * 8);
+            cat.headGroup.rotation.x = 0.48 + Math.sin(t * 1.8) * 0.04;
+            cat.headGroup.rotation.y = 0.15;
+            cat.frontLegL.rotation.x = -1.25;
+            cat.frontLegR.rotation.x = -1.25;
+            cat.tail.rotation.z = 0.55 + Math.sin(t * 1.4) * 0.06;
+            pawBadge.visible = false;
+            showZzz(cat.root.position);
+          } else if (pA) {
             const isSwapping = swapArr.length > 0;
-            const pushFreq = traveling ? 14 : isSwapping ? 8 : 4.5;
-            const pushCycle = Math.sin(t * pushFreq);
             const activeX = traveling ? barTops[travel.a].x : pA.x;
+            const activeZ = traveling ? barTops[travel.a].z : pA.z;
             const faceDir = pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
-            const tgtX = activeX - faceDir * 0.72;
-            const tgtZ = traveling ? 0.85 : 0.72;
-            cat.root.position.lerp(new THREE.Vector3(tgtX, 0.0, tgtZ), dt * 12);
-            // 3/4 front-side angle: camera always sees the kitten's face, eyes, and paws pushing!
-            cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, faceDir * 0.88, dt * 12);
-            cat.body.rotation.x = traveling ? 0.18 + Math.abs(pushCycle) * 0.12 : isSwapping ? 0.16 : 0.08;
-            const reach = traveling ? 0.45 : isSwapping ? 0.38 : 0.18;
-            cat.frontLegL.rotation.x = -0.85 + pushCycle * reach;
-            cat.frontLegR.rotation.x = -0.85 - pushCycle * reach;
-            cat.tail.rotation.z = Math.sin(t * 5) * 0.3;
-            cat.headGroup.rotation.x = 0.06;
-            cat.headGroup.rotation.y = -faceDir * 0.28 + Math.sin(t * 2.5) * 0.1;
-            if (cat.ears) cat.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 5 + k) * 0.08));
+            const pushOffset = currentBarW * 0.5 + 0.52;
+            const tgtX = activeX - faceDir * pushOffset;
+            const tgtZ = isSwapping || traveling ? activeZ + 0.18 : 0.78;
+            cat.root.position.lerp(new THREE.Vector3(tgtX, 0.0, tgtZ), dt * 14);
+            cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, faceDir * 0.95, dt * 14);
+            const pushStride = traveling ? Math.sin(t * 10) * 0.08 : 0;
+            cat.body.rotation.x = (traveling || isSwapping) ? 0.24 + pushStride : 0.08;
+            cat.frontLegL.rotation.x = (traveling || isSwapping) ? -1.15 : -0.75 + Math.sin(t * 5) * 0.15;
+            cat.frontLegR.rotation.x = (traveling || isSwapping) ? -1.15 : -0.75 - Math.sin(t * 5) * 0.15;
+            cat.tail.rotation.z = Math.sin(t * 5) * 0.25;
+            cat.headGroup.rotation.x = 0.05;
+            cat.headGroup.rotation.y = -faceDir * 0.25 + Math.sin(t * 2.5) * 0.08;
+            if (cat.ears) cat.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 5 + k) * 0.06));
             if (pB) {
               pawBadge.position.lerp(new THREE.Vector3(pB.x, pB.y + 0.28 + Math.sin(t * 4) * 0.06, pB.z), dt * 12);
               pawBadge.rotation.y = t * 1.8;
@@ -529,29 +585,48 @@ export default function ArrayStage3D({ step, skin, isLast, resetNonce }) {
             cat.tail.rotation.z = Math.sin(t * 4) * 0.28;
             cat.headGroup.rotation.y = Math.sin(t * 1.1) * 0.3;
           }
+          if (photoSprites.cat) {
+            cat.root.visible = false;
+            const ps = photoSprites.cat;
+            ps.sp.visible = true;
+            ps.sp.position.set(cat.root.position.x, cat.root.position.y + ps.h * 0.48, cat.root.position.z + 0.15);
+            ps.sp.scale.x = (cat.root.rotation.y < 0 ? -1 : 1) * ps.w;
+            ps.sp.scale.y = sleeping ? ps.h * (0.72 + Math.sin(t * 1.8) * 0.02) : ps.h;
+          }
         }
 
-        // =========== DOG: stands in 3/4 side profile (never shows its back!) and nudges/pushes bars ===========
+        // =========== DOG: sleeps with Zzz until Play, then leans in and pushes blocks realistically ===========
         if (isPuppy) {
-          if (pA) {
+          if (sleeping) {
+            puppy.root.position.lerp(new THREE.Vector3(-2.6, -0.2 + Math.sin(t * 1.8) * 0.015, 0.95), dt * 8);
+            puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, -0.45, dt * 8);
+            puppy.body.rotation.x = THREE.MathUtils.lerp(puppy.body.rotation.x, 0.14, dt * 8);
+            puppy.headGroup.rotation.x = 0.45 + Math.sin(t * 1.8) * 0.04;
+            puppy.headGroup.rotation.y = -0.15;
+            puppy.frontLegL.rotation.x = -1.2;
+            puppy.frontLegR.rotation.x = -1.2;
+            puppy.tail.rotation.z = 0.25 + Math.sin(t * 1.2) * 0.05;
+            boneBadge.visible = false;
+            showZzz(puppy.root.position);
+          } else if (pA) {
             const isSwapping = swapArr.length > 0;
-            const pushFreq = traveling ? 12 : isSwapping ? 8 : 4.5;
-            const pushCycle = Math.sin(t * pushFreq);
             const activeX = traveling ? barTops[travel.a].x : pA.x;
+            const activeZ = traveling ? barTops[travel.a].z : pA.z;
             const faceDir = pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
-            const tgtX = activeX - faceDir * 0.88;
-            const tgtZ = traveling ? 0.85 : 0.78;
-            puppy.root.position.lerp(new THREE.Vector3(tgtX, 0.0, tgtZ), dt * 12);
-            // 3/4 side-front profile so camera sees the Beagle's face, ears, saddle, and white-tipped tail!
-            puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, faceDir * 0.98, dt * 12);
-            puppy.body.rotation.x = traveling ? 0.08 + Math.abs(pushCycle) * 0.05 : isSwapping ? 0.12 : 0.05;
-            puppy.headGroup.rotation.x = traveling ? 0.18 + pushCycle * 0.06 : 0.04;
-            puppy.headGroup.rotation.y = -faceDir * 0.24 + Math.sin(t * 2.2) * 0.1;
-            puppy.frontLegL.rotation.x = -0.35 + pushCycle * (traveling ? 0.42 : 0.28);
-            puppy.frontLegR.rotation.x = -0.35 - pushCycle * (traveling ? 0.42 : 0.28);
-            puppy.tail.rotation.z = Math.sin(t * 10) * 0.42;
+            const pushOffset = currentBarW * 0.5 + 0.68;
+            const tgtX = activeX - faceDir * pushOffset;
+            const tgtZ = isSwapping || traveling ? activeZ + 0.18 : 0.82;
+            puppy.root.position.lerp(new THREE.Vector3(tgtX, 0.0, tgtZ), dt * 14);
+            puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, faceDir * 1.02, dt * 14);
+            const pushStride = traveling ? Math.sin(t * 10) * 0.06 : 0;
+            puppy.body.rotation.x = (traveling || isSwapping) ? 0.2 + pushStride : 0.05;
+            puppy.headGroup.rotation.x = (traveling || isSwapping) ? 0.14 : 0.04;
+            puppy.headGroup.rotation.y = -faceDir * 0.22 + Math.sin(t * 2.2) * 0.08;
+            puppy.frontLegL.rotation.x = (traveling || isSwapping) ? -1.05 : -0.35 + Math.sin(t * 5) * 0.15;
+            puppy.frontLegR.rotation.x = (traveling || isSwapping) ? -1.05 : -0.35 - Math.sin(t * 5) * 0.15;
+            puppy.tail.rotation.z = Math.sin(t * 10) * 0.4;
             if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.15;
-            if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 9 + k) * 0.09));
+            if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 9 + k) * 0.08));
             if (traveling && t - lastDustT > 0.06) {
               lastDustT = t;
               spawnDust(barTops[travel.a].x, barTops[travel.a].z + 0.6);
@@ -571,6 +646,23 @@ export default function ArrayStage3D({ step, skin, isLast, resetNonce }) {
             puppy.tail.rotation.z = Math.sin(t * 8) * 0.38;
             if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 12) * 0.2;
           }
+          if (photoSprites.puppy) {
+            puppy.root.visible = false;
+            const ps = photoSprites.puppy;
+            ps.sp.visible = true;
+            ps.sp.position.set(puppy.root.position.x, puppy.root.position.y + ps.h * 0.48, puppy.root.position.z + 0.15);
+            ps.sp.scale.x = (puppy.root.rotation.y > 0 ? -1 : 1) * ps.w;
+            ps.sp.scale.y = sleeping ? ps.h * (0.72 + Math.sin(t * 1.8) * 0.02) : ps.h;
+          }
+        }
+        if (isSpider && photoSprites.spider) {
+          spider.root.visible = false;
+          const ps = photoSprites.spider;
+          ps.sp.visible = true;
+          ps.sp.position.set(spider.root.position.x, spider.root.position.y + (allDone ? 0.85 : -0.1), spider.root.position.z + 0.15);
+          ps.sp.material.rotation = allDone ? 0 : Math.PI;
+          if (!allDone && pA) alignBeam(webBeam1, new THREE.Vector3(ps.sp.position.x - 0.35, ps.sp.position.y - 0.4, ps.sp.position.z), pA);
+          if (!allDone && pB) alignBeam(webBeam2, new THREE.Vector3(ps.sp.position.x + 0.35, ps.sp.position.y - 0.4, ps.sp.position.z), pB);
         }
 
         if (isExam && pA) {

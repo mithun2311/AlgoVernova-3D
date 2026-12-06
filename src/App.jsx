@@ -359,6 +359,7 @@ function Lab() {
                 stepKey={algoName + ':' + applied + ':' + cur}
                 title={algoName}
                 isLast={cur === last}
+                isSleeping={!playing && cur === 0}
               />
 
               <Controls

@@ -419,6 +419,7 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
               stepKey={'custom:' + applied.lang + ':' + applied.input + ':' + cur}
               title="Custom Code"
               isLast={cur === last}
+              isSleeping={!playing && cur === 0}
             />
             <Controls
               cur={cur}

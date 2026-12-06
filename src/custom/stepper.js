@@ -162,6 +162,23 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       graphForStage = graphCtx.graph;
       const labels = nodeLabels(graphCtx.n);
       matrixForStage = mat('Adjacency matrix g', labels, labels, graphCtx.adj, { corner: 'u \\ v' });
+    } else if (inputKind === 'number') {
+      const numEntries = Object.entries(vars).filter(
+        ([, v]) => typeof v === 'number' && Number.isFinite(v)
+      );
+      if (extra.finalDigits) {
+        arrForStage = extra.finalDigits;
+      } else if (numEntries.length > 1) {
+        arrForStage = numEntries.slice(0, 6).map(([, v]) => Math.max(0, v));
+        extra.labels = Object.fromEntries(numEntries.slice(0, 6).map(([k, v], idx) => [idx, `${k}:${v}`]));
+        const palette = ['cons', 'active', 'vowel', 'second', 'other', 'sorted'];
+        extra.colors = Object.fromEntries(numEntries.slice(0, 6).map((_, idx) => [idx, palette[idx % palette.length]]));
+      } else {
+        const val = numEntries.length === 1 ? Math.abs(numEntries[0][1]) : Math.abs(parsedInput.n);
+        const digits = String(Math.trunc(val)).split('').map(Number);
+        arrForStage = digits.length > 0 ? digits : [0];
+        extra.labels = Object.fromEntries(arrForStage.map((d, idx) => [idx, String(d)]));
+      }
     } else if (primaryArr) {
       arrForStage = [...primaryArr];
     } else {
@@ -176,6 +193,9 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       active,
       swap,
       sorted: extra.sorted || [],
+      colors: extra.colors || null,
+      labels: extra.labels || {},
+      doneLabel: extra.doneLabel || '',
       graph: graphForStage,
       edges: extra.edges !== undefined ? extra.edges : stepEdges,
       visited: graphCtx ? findVisitedNodes() : [],
@@ -726,10 +746,13 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       : primaryArr
       ? `Finished execution. Final array: [${primaryArr.join(', ')}].`
       : 'Finished execution.';
+  let finalDigits = null;
   if (inputKind === 'number' && finalResult !== undefined && typeof finalResult === 'number') {
-    primaryArr = [finalResult];
+    finalDigits = String(Math.trunc(Math.abs(finalResult))).split('').map(Number);
+    primaryArr = finalDigits;
   }
   record('done', lastLine, doneNote, {
+    finalDigits,
     sorted: primaryArr ? primaryArr.map((_, k) => k) : [],
     doneLabel: finalResult !== undefined ? String(finalResult) : 'done!',
   });

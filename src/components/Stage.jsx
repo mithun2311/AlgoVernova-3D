@@ -18,7 +18,7 @@ function formatOpLabel(step, isLast, title) {
   return '';
 }
 
-export default function Stage({ step, skin, stepKey, title, isLast }) {
+export default function Stage({ step, skin, stepKey, title, isLast, isSleeping = false }) {
   const [resetNonce, setResetNonce] = useState(0);
   const meta = getAlgoMeta(title);
   const opBadge = formatOpLabel(step, isLast, title);
@@ -59,7 +59,7 @@ export default function Stage({ step, skin, stepKey, title, isLast }) {
         {step.graph ? (
           <GraphStage3D step={step} skin={skin} stepKey={stepKey} resetNonce={resetNonce} />
         ) : step.arr ? (
-          <ArrayStage3D step={step} skin={skin} stepKey={stepKey} isLast={isLast} resetNonce={resetNonce} />
+          <ArrayStage3D step={step} skin={skin} stepKey={stepKey} isLast={isLast} isSleeping={isSleeping} resetNonce={resetNonce} />
         ) : (
           <div className="flex h-[380px] items-center justify-center text-slate-300">
             This step has no 3D state to draw.
