@@ -257,9 +257,9 @@ function lensMeshTexture() {
 function tabbyFurTextures() {
   const map = canvasTex(512, (ctx, s) => {
     const g = ctx.createLinearGradient(0, 0, 0, s);
-    g.addColorStop(0, '#cf6f28');
-    g.addColorStop(0.5, '#de863c');
-    g.addColorStop(1, '#c86924');
+    g.addColorStop(0, '#9c623a');
+    g.addColorStop(0.5, '#bf8b5d');
+    g.addColorStop(1, '#90603e');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, s, s);
 
@@ -269,7 +269,7 @@ function tabbyFurTextures() {
     // Rich tabby mackerel stripes
     ctx.lineCap = 'round';
     for (let y = 18; y < s; y += 38) {
-      ctx.strokeStyle = 'rgba(130, 50, 12, 0.55)';
+      ctx.strokeStyle = 'rgba(63, 39, 27, 0.68)';
       ctx.lineWidth = 10 + rnd() * 7;
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -283,7 +283,7 @@ function tabbyFurTextures() {
     for (let i = 0; i < 4800; i++) {
       const x = rnd() * s;
       const y = rnd() * s;
-      ctx.strokeStyle = rnd() > 0.45 ? '#f6c88a' : '#8a3910';
+      ctx.strokeStyle = rnd() > 0.45 ? '#d8b38b' : '#64503e';
       ctx.globalAlpha = 0.12 + rnd() * 0.18;
       ctx.lineWidth = 0.9 + rnd() * 1.1;
       ctx.beginPath();
@@ -319,7 +319,7 @@ function tabbyFurTextures() {
 // Kitten head UV texture: orange tabby with forehead "M", cheek stripes, and cream muzzle
 function tabbyHeadTexture() {
   return canvasTex(512, (ctx, s) => {
-    ctx.fillStyle = '#dc8136';
+    ctx.fillStyle = '#ad794e';
     ctx.fillRect(0, 0, s, s);
 
     // Cream muzzle/chin zone (around front center of sphere UV: u~0.25 or u~0.75 depending on rotation)
@@ -329,7 +329,7 @@ function tabbyHeadTexture() {
     const muzzleG = ctx.createRadialGradient(cx, cy + 22, 12, cx, cy + 20, 110);
     muzzleG.addColorStop(0, '#fdf5ea');
     muzzleG.addColorStop(0.55, '#f8e6ce');
-    muzzleG.addColorStop(1, 'rgba(220,129,54,0)');
+    muzzleG.addColorStop(1, 'rgba(173,121,78,0)');
     ctx.fillStyle = muzzleG;
     ctx.fillRect(0, 0, s, s);
 
@@ -891,7 +891,7 @@ export function createCat3D() {
     sheenColor: new THREE.Color(0xffffff),
     sheenRoughness: 0.65,
   });
-  const pink = new THREE.MeshPhysicalMaterial({ color: 0xf093a6, roughness: 0.38, clearcoat: 0.5 });
+  const pink = new THREE.MeshPhysicalMaterial({ color: 0xb47774, roughness: 0.67, clearcoat: 0.12 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1c120e, roughness: 0.35 });
   const whiskerMat = new THREE.MeshStandardMaterial({ color: 0xfefefe, roughness: 0.3, transparent: true, opacity: 0.88 });
   const irisTex = irisTexture(['#c8b552', '#5b6e29'], true);
@@ -1002,8 +1002,8 @@ export function createCat3D() {
     eyeRim.rotation.z = s * -0.2;
     headGroup.add(eyeRim);
 
-    const eye = eyeball(0.043, irisTex);
-    eye.scale.set(1.06, 0.98, 0.78);
+    const eye = eyeball(0.041, irisTex);
+    eye.scale.set(1.08, 0.83, 0.72);
     eye.position.set(s * 0.084, 0.025, 0.163);
     eye.rotation.y = -Math.PI / 2 + s * -0.2;
     headGroup.add(eye);
@@ -1038,6 +1038,10 @@ export function createCat3D() {
     const paw = ell(0.056, 0.036, 0.078, cream, 16, 12);
     paw.position.set(0, -0.37, 0.032);
     leg.add(paw);
+    const contact = new THREE.Object3D();
+    contact.position.set(0, -0.38, 0.1);
+    leg.add(contact);
+    leg.userData.contact = contact;
     return leg;
   }
   const frontLegL = makeFrontLeg(-1);
@@ -1239,7 +1243,7 @@ export function createPuppy3D() {
     headGroup.add(earG);
     ears.push(earG);
 
-    const eye = eyeball(0.038, irisTex);
+    const eye = eyeball(0.033, irisTex);
     eye.position.set(s * 0.084, 0.032, 0.168);
     eye.rotation.y = -Math.PI / 2 + s * -0.18;
     headGroup.add(eye);
@@ -1319,7 +1323,10 @@ export function createPuppy3D() {
   );
   body.add(tail);
 
-  return { root, body, headGroup, frontLegL, frontLegR, backLegL, backLegR, tail, tongue, ears, mouth: mouthAnchor };
+  const nose = new THREE.Object3D();
+  nose.position.set(0, -0.022, 0.39);
+  headGroup.add(nose);
+  return { root, body, headGroup, frontLegL, frontLegR, backLegL, backLegR, tail, tongue, ears, mouth: mouthAnchor, nose };
 }
 
 /* =====================================================================

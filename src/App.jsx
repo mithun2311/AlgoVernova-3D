@@ -87,7 +87,7 @@ function Lab() {
   );
 
   const algo = findAlgorithm(algoName);
-  const skin = getSkin(mode === 'custom' ? skinId : 'exam');
+  const skin = getSkin(skinId);
   const steps = useMemo(() => runAlgo(algo, applied).steps, [algo, applied]);
   const last = Math.max(0, steps.length - 1);
   const cur = Math.min(idx, last);
@@ -245,7 +245,6 @@ function Lab() {
             </button>
           </div>
 
-          {mode === 'custom' && (
           <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300">
             <span className="hidden sm:inline">3D Character</span>
             <select
@@ -261,7 +260,6 @@ function Lab() {
               ))}
             </select>
           </label>
-          )}
 
           <button
             type="button"
@@ -362,6 +360,7 @@ function Lab() {
                 title={algoName}
                 isLast={cur === last}
                 isSleeping={!playing && cur === 0}
+                stepDuration={playing ? (1100 - speed * 100) / 1000 : undefined}
               />
 
               <Controls

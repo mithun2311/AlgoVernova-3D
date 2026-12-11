@@ -349,27 +349,31 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
             }
           }
         } else if (sk.id === 'cat' && actPos) {
-          // Pounce: crouch, leap in a high parabola, land and sniff; leaves glowing paw prints
-          const arc = moving ? Math.sin(Math.PI * hp) * 1.3 : Math.abs(Math.sin(t * 3)) * 0.04;
+          const arc = moving ? Math.sin(Math.PI * hp) * 0.56 : 0;
           const p = hopPos || actPos;
           cat.root.position.lerp(new THREE.Vector3(p.x, p.y + 0.52 + arc, p.z), dt * 14);
           if (heading !== null) cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, heading, dt * 10);
-          cat.body.rotation.x = moving ? -0.45 * Math.cos(Math.PI * hp) : 0.12;
-          cat.frontLegL.rotation.x = moving ? -1.1 * Math.sin(Math.PI * hp) : -0.2;
-          cat.frontLegR.rotation.x = moving ? -1.1 * Math.sin(Math.PI * hp) : -0.2;
+          cat.body.rotation.x = moving ? -0.24 * Math.cos(Math.PI * hp) : 0.035;
+          const reach = moving ? -0.66 * Math.sin(Math.PI * hp) : 0;
+          cat.frontLegL.rotation.x = reach;
+          cat.frontLegR.rotation.x = reach * 0.82;
+          cat.backLegL.rotation.x = -reach * 0.6;
+          cat.backLegR.rotation.x = -reach * 0.5;
           cat.headGroup.rotation.x = moving ? -0.15 : 0.35 + Math.sin(t * 6) * 0.05;
           cat.tail.rotation.z = Math.sin(t * 6) * 0.35;
         } else if (sk.id === 'puppy' && actPos) {
-          // Fetch & Bury: gallops low along the edge, sniffs the node, buries a bone beside it
-          const arc = moving ? Math.abs(Math.sin(hp * Math.PI * 5)) * 0.28 : Math.abs(Math.sin(t * 4)) * 0.05;
+          const arc = moving ? Math.abs(Math.sin(hp * Math.PI * 5)) * 0.085 : 0;
           const p = hopPos || actPos;
           puppy.root.position.lerp(new THREE.Vector3(p.x, p.y + 0.52 + arc, p.z), dt * 14);
           if (heading !== null) puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, heading, dt * 10);
-          puppy.frontLegL.rotation.x = moving ? Math.sin(t * 22) * 0.7 : 0;
-          puppy.frontLegR.rotation.x = moving ? -Math.sin(t * 22) * 0.7 : 0;
+          const gait = moving ? Math.sin(t * 15) * 0.45 : 0;
+          puppy.frontLegL.rotation.x = gait;
+          puppy.frontLegR.rotation.x = -gait;
+          puppy.backLegR.rotation.x = gait * 0.85;
+          puppy.backLegL.rotation.x = -gait * 0.85;
           puppy.body.rotation.x = moving ? 0.06 : 0;
           puppy.headGroup.rotation.x = moving ? 0.0 : 0.5 + Math.sin(t * 9) * 0.12;
-          puppy.tail.rotation.z = Math.sin(t * 10) * 0.45;
+          puppy.tail.rotation.z = Math.sin(t * 5) * 0.24;
           if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.15;
         } else if (sk.id === 'exam' && actPos) {
           examA.position.lerp(new THREE.Vector3(actPos.x, actPos.y + 1.1 + Math.sin(t * 4) * 0.06, actPos.z), dt * 12);

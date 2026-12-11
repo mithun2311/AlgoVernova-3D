@@ -6,17 +6,14 @@ import {
   createSpiderMan3D,
   createCat3D,
   createPuppy3D,
-  createPawBadge3D,
-  createBoneBadge3D,
   createExamCone3D,
   createWebCocoon3D,
 } from '../skins/actors3d.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
-const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
 
 // Each actor has its own way of physically MODIFYING (swapping) the bars
-const TRAVEL = { spider: 1.0, cat: 0.85, puppy: 0.95, exam: 0.6 };
+const TRAVEL = { spider: 1.0, cat: 0.95, puppy: 1.05, exam: 0.65 };
 function frameStage(camera, controls, tiles, skin) {
   const pet = tiles && (skin === 'cat' || skin === 'puppy');
   const web = tiles && skin === 'spider';
@@ -178,56 +175,16 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     const puppy = createPuppy3D();
     cat.root.scale.setScalar(1.7);
     puppy.root.scale.setScalar(1.5);
-    const pawBadge = createPawBadge3D();
-    pawBadge.scale.setScalar(1.4);
-    const boneBadge = createBoneBadge3D();
     const examA = createExamCone3D(0x38bdf8);
     const examB = createExamCone3D(0xa3e635);
 
-    scene.add(spider.root, cat.root, puppy.root, pawBadge, boneBadge, examA, examB);
-
-    // Floating Zzz sprites for sleeping Cat & Dog before clicking Play
-    const zzzSprites = ['Z', 'z', 'z'].map((ch, idx) => {
-      const sp = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: makeLabelTexture(ch, 'transparent', '#bae6fd', 92 - idx * 14),
-          transparent: true,
-          depthTest: false,
-        })
-      );
-      sp.scale.set(0.45 - idx * 0.06, 0.24 - idx * 0.03, 1);
-      sp.visible = false;
-      scene.add(sp);
-      return sp;
-    });
-
-    // dust puffs (dog kicks them up while pushing bars)
-    const dust = [];
-    for (let i = 0; i < 18; i++) {
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 8, 6),
-        new THREE.MeshBasicMaterial({ color: 0xd6c7a1, transparent: true, opacity: 0, depthWrite: false })
-      );
-      m.visible = false;
-      scene.add(m);
-      dust.push({ m, life: 0, vx: 0, vy: 0, vz: 0 });
-    }
-    let dustIdx = 0;
-    function spawnDust(x, z) {
-      const d = dust[dustIdx++ % dust.length];
-      d.life = 0.7;
-      d.vx = (Math.random() - 0.5) * 0.8;
-      d.vy = 0.5 + Math.random() * 0.6;
-      d.vz = 0.3 + Math.random() * 0.5;
-      d.m.position.set(x, 0.08, z);
-      d.m.visible = true;
-    }
+    scene.add(spider.root, cat.root, puppy.root, examA, examB);
 
     // swap tracking
     let lastStepRef = null;
+    let lastSkin = null;
     let prevArr = null;
     let travel = null; // { a, b, start, dur, mode }
-    let lastDustT = 0;
 
     const webBeamMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.92 });
     const webBeam1 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 8), webBeamMat);
@@ -342,6 +299,12 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
     }
 
+    function followContact(actor, anchor, tile, direction, depth, weight) {
+      const tip = anchor.getWorldPosition(new THREE.Vector3());
+      actor.root.position.x += (tile.x - direction * (currentBarW / 2 + 0.015) - tip.x) * weight;
+      actor.root.position.z += (tile.z + depth - tip.z) * weight;
+    }
+
     let animId = 0;
     const clock = new THREE.Clock();
 
@@ -368,8 +331,9 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         const isExam = sk.id === 'exam';
 
         // ---- detect a REAL swap (two slots exchanged values) and start this actor's own travel style ----
-        if (st !== lastStepRef) {
+        if (st !== lastStepRef || sk.id !== lastSkin) {
           lastStepRef = st;
+          lastSkin = sk.id;
           let moves = st.moves;
           if (swapArr.length === 2 && arr[swapArr[0]] !== arr[swapArr[1]]) {
             const [a, b] = swapArr;
@@ -394,12 +358,15 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         }
         const tp = travel ? clamp01((t - travel.start) / travel.dur) : 1;
         const traveling = !!travel && tp < 1;
+        // Leave a short reach before moving and a beat to settle at the destination.
+        const slide = clamp01((tp - 0.16) / 0.68);
+        const grip = Math.min(clamp01(tp / 0.16), clamp01((1 - tp) / 0.16));
 
         const barTops = [];
         for (let i = 0; i < n; i++) {
           const entry = barEntries[i];
           const v = arr[i];
-          entry.holder.visible = v !== null;
+          entry.holder.visible = v !== null && !(traveling && slide < 0.8 && st.revealAfter?.includes(i));
           entry.idxSprite.visible = !st.tiles;
           const norm = max === min ? 0.55 : 0.22 + ((v - min) / (max - min)) * 0.78;
           const targetH = st.tiles ? currentBarW : 0.55 + norm * 2.25;
@@ -413,28 +380,27 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           const pal = COLORS[kind];
 
           // ---- per-actor modification motion ----
-          let ox = 0, oy = 0, oz = 0, ry = 0, rz = 0, coc = 0;
+          let ox = 0, oy = 0, oz = 0, ry = 0, coc = 0;
           if (traveling && travel.moves[i] !== undefined) {
             const isA = i === travel.a;
             const other = barEntries[travel.moves[i]];
-            const e = easeInOut(tp);
-            const sn = Math.sin(Math.PI * tp);
+            const e = slide * slide * (3 - 2 * slide);
+            const sn = Math.sin(Math.PI * slide);
             ox = (other.targetX - entry.targetX) * (1 - e);
             if (travel.id === 'spider') {
               // Web-Zip: bars are cocooned in silk, hoisted into the air, swung across and spun
-              oy = sn * (isA ? 0.9 : 0.5);
-              oz = (isA ? 0.8 : -0.8) * sn;
+              oy = sn * (isA ? 0.72 : 0.5);
+              oz = (isA ? 0.42 : -0.56) * sn;
               ry = (isA ? 0.35 : -0.35) * sn;
               coc = 1 - Math.pow(tp, 3);
             } else if (travel.id === 'cat') {
               // The paw nudges the tile along the floor with a slight turn.
-              oz = (isA ? 0.48 : -0.38) * sn;
-              ry = (isA ? 0.28 : -0.22) * sn;
+              oz = (isA ? 0.22 : -0.43) * sn;
+              ry = (isA ? 0.12 : -0.22) * sn;
             } else if (travel.id === 'puppy') {
               // Nose-Plow & Fetch-Hop: one bar is bulldozed by the snout, the other bounds over it
               if (isA) {
-                oz = 0.3 * sn;
-                rz = Math.sin(tp * 40) * 0.025;
+                oz = 0.15 * sn;
               } else {
                 oy = Math.abs(Math.sin(tp * Math.PI * 3)) * 0.55;
                 oz = -0.75 * sn;
@@ -444,7 +410,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             }
           }
           entry.holder.position.set(entry.targetX + ox, oy, -0.2 + oz);
-          entry.holder.rotation.set(0, ry, rz);
+          entry.holder.rotation.set(0, ry, 0);
 
           entry.cocoon.visible = coc > 0.02;
           if (entry.cocoon.visible) {
@@ -454,7 +420,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           }
 
           entry.mesh.scale.y = entry.currentH;
-          entry.mesh.position.y = entry.currentH / 2 + (isSwap && !traveling ? Math.abs(Math.sin(t * 7)) * 0.16 : 0);
+          entry.mesh.position.y = entry.currentH / 2;
           entry.meshMat.color.lerp(new THREE.Color(pal.color), Math.min(1, dt * 12));
           entry.meshMat.emissive.lerp(new THREE.Color(pal.emissive), Math.min(1, dt * 12));
           entry.meshMat.emissiveIntensity = pal.intensity;
@@ -486,14 +452,11 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         webBgGroup.visible = isSpider;
         spider.root.visible = isSpider;
         cat.root.visible = isCat;
-        pawBadge.visible = isCat && !!pB;
         puppy.root.visible = isPuppy;
-        boneBadge.visible = isPuppy && !!pB;
         examA.visible = isExam && !!pA;
         examB.visible = isExam && !!pB;
         webBeam1.visible = false;
         webBeam2.visible = false;
-        zzzSprites.forEach((z) => (z.visible = false));
 
         // =========== SPIDER-MAN: living breathing superhero, swings & web-zips bars ===========
         if (isSpider) {
@@ -550,16 +513,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           }
         }
 
-        function showZzz(basePos) {
-          zzzSprites.forEach((sp, k) => {
-            const phase = (t * 0.65 + k * 0.33) % 1;
-            sp.visible = true;
-            sp.position.set(basePos.x + 0.25 + phase * 0.45, basePos.y + 1.05 + phase * 0.9, basePos.z + 0.2);
-            sp.material.opacity = Math.sin(phase * Math.PI);
-          });
-        }
-
-        // =========== CAT: living 4-legged kitten — sleeps with Zzz, walks with 4 legs, pushes blocks ===========
+        // Cat motion alternates between walking, resting, and a single-paw reach.
         if (isCat) {
           const breath = 1 + Math.sin(t * 2.2) * 0.012;
           cat.body.scale.set(1, breath, 1);
@@ -576,8 +530,6 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             cat.backLegR.rotation.x = 0.85;
             cat.tail.rotation.z = 0.55 + Math.sin(t * 1.4) * 0.06;
             if (cat.ears) cat.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 1.7 + k * 2) > 0.9 ? 0.18 : 0.0));
-            pawBadge.visible = false;
-            showZzz(cat.root.position);
           } else if (pA) {
             const isSwapping = swapArr.length > 0;
             const activeX = traveling ? barTops[travel.a].x : pA.x;
@@ -593,7 +545,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             const walkBob = isWalking ? Math.abs(Math.sin(t * 14)) * 0.06 : 0;
 
             cat.root.position.lerp(new THREE.Vector3(tgtX, walkBob, tgtZ), dt * 12);
-            cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, faceDir * 0.95, dt * 12);
+            cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, faceDir * (traveling ? 1.34 : 0.95), dt * 12);
 
             if (isWalking && !traveling) {
               const g = Math.sin(t * 14) * 0.55;
@@ -602,13 +554,15 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               cat.backLegR.rotation.x = g * 0.85;
               cat.frontLegR.rotation.x = -g;
               cat.backLegL.rotation.x = -g * 0.85;
-            } else if (traveling || isSwapping) {
-              const pushCycle = Math.sin(t * 11) * 0.12;
-              cat.body.rotation.x = 0.24 + Math.abs(pushCycle) * 0.4;
-              cat.frontLegL.rotation.x = -1.12 + pushCycle;
-              cat.frontLegR.rotation.x = -1.12 - pushCycle;
-              cat.backLegL.rotation.x = 0.28;
-              cat.backLegR.rotation.x = 0.28;
+            } else if (traveling) {
+              cat.body.rotation.x = 0.045;
+              const reach = -0.28 - grip * 0.76;
+              cat.frontLegL.rotation.x = faceDir > 0 ? reach : -0.12;
+              cat.frontLegR.rotation.x = faceDir < 0 ? reach : -0.12;
+              cat.backLegL.rotation.x = Math.sin(slide * Math.PI * 3) * 0.24;
+              cat.backLegR.rotation.x = -cat.backLegL.rotation.x;
+              const paw = faceDir > 0 ? cat.frontLegL : cat.frontLegR;
+              followContact(cat, paw.userData.contact, barTops[travel.a], faceDir, currentBarW * 0.17, grip);
             } else {
               cat.body.rotation.x = 0.08;
               cat.frontLegL.rotation.x = -0.65 + Math.sin(t * 5) * 0.18;
@@ -622,10 +576,6 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             cat.headGroup.rotation.y = -faceDir * 0.25 + Math.sin(t * 2.5) * 0.1;
             cat.headGroup.rotation.z = Math.sin(t * 1.4) * 0.07;
             if (cat.ears) cat.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 4.5 + k * 1.7) * 0.09));
-            if (pB) {
-              pawBadge.position.lerp(new THREE.Vector3(pB.x, pB.y + 0.28 + Math.sin(t * 4) * 0.06, pB.z), dt * 12);
-              pawBadge.rotation.y = t * 1.8;
-            }
           } else {
             cat.root.position.lerp(new THREE.Vector3(midBar.x - 1.8, 0, 0.8), dt * 8);
             cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, 0, dt * 8);
@@ -641,11 +591,12 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           }
         }
 
-        // =========== DOG: living 4-legged Beagle — sleeps with Zzz, trots with 4 legs, pushes blocks ===========
+        // The dog keeps its forelegs low while it pushes with its nose.
         if (isPuppy) {
           const breath = 1 + Math.sin(t * 2.1) * 0.013;
           puppy.body.scale.set(1, breath, 1);
           if (sleeping) {
+            puppy.headGroup.position.y = 0.91;
             puppy.root.position.lerp(new THREE.Vector3(-2.6, -0.2 + Math.sin(t * 1.9) * 0.015, 0.95), dt * 8);
             puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, -0.45, dt * 8);
             puppy.body.rotation.x = THREE.MathUtils.lerp(puppy.body.rotation.x, 0.14, dt * 8);
@@ -658,8 +609,6 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             puppy.backLegR.rotation.x = 0.85;
             puppy.tail.rotation.z = 0.25 + Math.sin(t * 1.4) * 0.06;
             if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = 0.05));
-            boneBadge.visible = false;
-            showZzz(puppy.root.position);
           } else if (pA) {
             const isSwapping = swapArr.length > 0;
             const activeX = traveling ? barTops[travel.a].x : pA.x;
@@ -675,7 +624,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             const walkBob = isWalking ? Math.abs(Math.sin(t * 15)) * 0.07 : 0;
 
             puppy.root.position.lerp(new THREE.Vector3(tgtX, walkBob, tgtZ), dt * 12);
-            puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, faceDir * 1.02, dt * 12);
+            puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, faceDir * (traveling ? 1.42 : 1.02), dt * 12);
 
             if (isWalking && !traveling) {
               const g = Math.sin(t * 15) * 0.6;
@@ -684,13 +633,13 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               puppy.backLegR.rotation.x = g * 0.9;
               puppy.frontLegR.rotation.x = -g;
               puppy.backLegL.rotation.x = -g * 0.9;
-            } else if (traveling || isSwapping) {
-              const pushCycle = Math.sin(t * 10) * 0.1;
-              puppy.body.rotation.x = 0.2 + Math.abs(pushCycle) * 0.3;
-              puppy.frontLegL.rotation.x = -1.02 + pushCycle;
-              puppy.frontLegR.rotation.x = -1.02 - pushCycle;
-              puppy.backLegL.rotation.x = 0.34;
-              puppy.backLegR.rotation.x = 0.34;
+            } else if (traveling) {
+              puppy.body.rotation.x = 0.045 + grip * 0.085;
+              const gait = Math.sin(slide * Math.PI * 4) * 0.28;
+              puppy.frontLegL.rotation.x = gait;
+              puppy.frontLegR.rotation.x = -gait;
+              puppy.backLegR.rotation.x = gait * 0.8;
+              puppy.backLegL.rotation.x = -gait * 0.8;
             } else {
               puppy.body.rotation.x = 0.05;
               puppy.frontLegL.rotation.x = -0.35 + Math.sin(t * 5) * 0.15;
@@ -699,21 +648,16 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               puppy.backLegR.rotation.x = 0;
             }
 
-            puppy.headGroup.rotation.x = (traveling || isSwapping) ? 0.14 : 0.04 + Math.sin(t * 2.5) * 0.03;
+            puppy.headGroup.position.y = THREE.MathUtils.lerp(puppy.headGroup.position.y, traveling ? 0.91 - grip * 0.16 : 0.91, Math.min(1, dt * 14));
+            puppy.headGroup.rotation.x = traveling ? 0.12 + grip * 0.38 : 0.04 + Math.sin(t * 2.5) * 0.03;
             puppy.headGroup.rotation.y = -faceDir * 0.22 + Math.sin(t * 2.2) * 0.1;
             puppy.headGroup.rotation.z = Math.sin(t * 1.5) * 0.06;
-            puppy.tail.rotation.z = Math.sin(t * (traveling ? 14 : 9)) * 0.45;
+            puppy.tail.rotation.z = Math.sin(t * (traveling ? 7 : 3)) * 0.24;
+            if (traveling) followContact(puppy, puppy.nose, barTops[travel.a], faceDir, currentBarW * 0.12, grip);
             if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.18;
             if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * (isWalking ? 15 : 6) + k) * (isWalking ? 0.16 : 0.08)));
-            if (traveling && t - lastDustT > 0.06) {
-              lastDustT = t;
-              spawnDust(barTops[travel.a].x, barTops[travel.a].z + 0.6);
-            }
-            if (pB) {
-              boneBadge.position.lerp(new THREE.Vector3(pB.x, pB.y + 0.28 + Math.sin(t * 4) * 0.06, pB.z), dt * 12);
-              boneBadge.rotation.y = t * 2.2;
-            }
           } else {
+            puppy.headGroup.position.y = 0.91;
             puppy.root.position.lerp(new THREE.Vector3(midBar.x - 1.8, 0, 0.8), dt * 8);
             puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, -Math.PI * 0.35, dt * 8);
             puppy.body.rotation.x = THREE.MathUtils.lerp(puppy.body.rotation.x, 0, dt * 8);
@@ -737,18 +681,6 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           }
         }
 
-        // dust update
-        dust.forEach((d) => {
-          if (d.life <= 0) return;
-          d.life -= dt;
-          if (d.life <= 0) { d.m.visible = false; return; }
-          d.m.position.x += d.vx * dt;
-          d.m.position.y += d.vy * dt;
-          d.m.position.z += d.vz * dt;
-          const k = 1 - d.life / 0.7;
-          d.m.scale.setScalar(0.07 + k * 0.2);
-          d.m.material.opacity = (1 - k) * 0.55;
-        });
       }
 
       controls.update();
@@ -790,7 +722,9 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     <div
       ref={mountRef}
       className="h-[340px] w-full cursor-grab overflow-hidden rounded-lg bg-[radial-gradient(ellipse_at_top,_#172036_0%,_#060913_72%)] active:cursor-grabbing"
-      aria-label={'3D Array visualisation: [' + step.arr.join(', ') + ']'}
+      aria-label={step.tiles
+        ? '3D digit visualization: ' + Object.values(step.labels).join(' ')
+        : '3D array visualization: [' + step.arr.join(', ') + ']'}
     />
   );
 }

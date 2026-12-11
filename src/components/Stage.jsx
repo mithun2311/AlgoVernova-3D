@@ -57,6 +57,9 @@ export default function Stage({ step, prev, skin, stepKey, title, isLast, isSlee
           </button>
         </div>}
       </div>
+      {digitStep?.caption && (
+        <p className="border-b border-slate-800 bg-slate-900/60 px-4 py-2 text-sm text-sky-200">{digitStep.caption}</p>
+      )}
 
       {/* 3D WebGL Viewport */}
       <div className="relative">
