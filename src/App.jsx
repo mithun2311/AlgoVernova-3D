@@ -41,10 +41,11 @@ function getGroups() {
 
 function initialState() {
   const p = readParams();
+  const custom = new URLSearchParams(window.location.search).get('mode') === 'custom';
   const algo = findAlgorithm(p.algo) || algorithms[0];
   let text = algo.def;
   let error = null;
-  if (p.input != null) {
+  if (!custom && p.input != null) {
     const res = runAlgo(algo, p.input);
     if (res.error) error = 'The shared input was not valid (' + res.error + ') so the default input is shown.';
     else text = p.input;
@@ -57,7 +58,7 @@ function initialState() {
     skin: SKINS.some((s) => s.id === p.skin) ? p.skin : SKINS[0].id,
     lang: LANGS.some((l) => l.id === p.lang) ? p.lang : 'py',
     speed: sp >= 1 && sp <= 10 ? sp : 5,
-    step: Math.max(0, parseInt(p.step, 10) || 0),
+    step: custom ? 0 : Math.max(0, parseInt(p.step, 10) || 0),
   };
 }
 
@@ -86,7 +87,7 @@ function Lab() {
   );
 
   const algo = findAlgorithm(algoName);
-  const skin = getSkin(skinId);
+  const skin = getSkin(mode === 'custom' ? skinId : 'exam');
   const steps = useMemo(() => runAlgo(algo, applied).steps, [algo, applied]);
   const last = Math.max(0, steps.length - 1);
   const cur = Math.min(idx, last);
@@ -212,7 +213,7 @@ function Lab() {
       </a>
 
       {/* Clean Single-Row Top Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 pb-3">
+      <header className="workspace-header flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h1 className="bg-gradient-to-r from-sky-400 via-indigo-300 to-amber-300 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl">
             AlgoVerse 3D
@@ -244,21 +245,23 @@ function Lab() {
             </button>
           </div>
 
+          {mode === 'custom' && (
           <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300">
-            <span className="hidden sm:inline">3D Actor:</span>
+            <span className="hidden sm:inline">Companion</span>
             <select
-              aria-label="Select 3D Character"
+              aria-label="Trace companion"
               value={skinId}
               onChange={(e) => setSkinId(e.target.value)}
               className="rounded bg-slate-950 px-2 py-1 text-xs font-semibold text-amber-300 outline-none sm:text-sm"
             >
               {SKINS.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.emoji ? `${s.emoji} ` : ''}{s.name}
+                  {s.clean ? 'No companion' : s.name}
                 </option>
               ))}
             </select>
           </label>
+          )}
 
           <button
             type="button"
@@ -282,9 +285,8 @@ function Lab() {
         </div>
       </header>
 
-      {mode === 'custom' ? (
-        <CustomLab skin={skin} speed={speed} onSpeed={setSpeed} soundOn={soundOn} />
-      ) : (
+      <CustomLab active={mode === 'custom'} skin={skin} speed={speed} onSpeed={setSpeed} soundOn={soundOn} />
+      {mode === 'library' && (
         <main id="lab" tabIndex={-1} className="mt-4 space-y-4 outline-none">
           {/* Spacious Top Algorithm Selector Bar */}
           <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5 shadow-md">

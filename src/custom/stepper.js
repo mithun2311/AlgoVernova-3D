@@ -69,12 +69,12 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     globalScope.set('s', start);
   } else if (inputKind === 'number') {
     globalScope.set('n', parsedInput.n);
-    primaryArr = [parsedInput.n];
   }
 
   // Per-step visual trackers reset before evaluating each statement
   let stepReads = [];
   let stepEdges = [];
+  let arithmetic = [];
   let pendingTemp = null; // tracks `t = a[i]` for C/Java 3-line swap detection
 
   function activeScope() {
@@ -162,26 +162,9 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       graphForStage = graphCtx.graph;
       const labels = nodeLabels(graphCtx.n);
       matrixForStage = mat('Adjacency matrix g', labels, labels, graphCtx.adj, { corner: 'u \\ v' });
-    } else if (inputKind === 'number') {
-      const numEntries = Object.entries(vars).filter(
-        ([, v]) => typeof v === 'number' && Number.isFinite(v)
-      );
-      if (extra.finalDigits) {
-        arrForStage = extra.finalDigits;
-      } else if (numEntries.length > 1) {
-        arrForStage = numEntries.slice(0, 6).map(([, v]) => Math.max(0, v));
-        extra.labels = Object.fromEntries(numEntries.slice(0, 6).map(([k, v], idx) => [idx, `${k}:${v}`]));
-        const palette = ['cons', 'active', 'vowel', 'second', 'other', 'sorted'];
-        extra.colors = Object.fromEntries(numEntries.slice(0, 6).map((_, idx) => [idx, palette[idx % palette.length]]));
-      } else {
-        const val = numEntries.length === 1 ? Math.abs(numEntries[0][1]) : Math.abs(parsedInput.n);
-        const digits = String(Math.trunc(val)).split('').map(Number);
-        arrForStage = digits.length > 0 ? digits : [0];
-        extra.labels = Object.fromEntries(arrForStage.map((d, idx) => [idx, String(d)]));
-      }
     } else if (primaryArr) {
       arrForStage = [...primaryArr];
-    } else {
+    } else if (inputKind !== 'number') {
       // Fallback visual bars when tracing pure scalar functions
       const nums = Object.values(vars).filter((x) => typeof x === 'number' && Number.isFinite(x));
       if (nums.length > 0) arrForStage = nums.slice(0, 8);
@@ -204,12 +187,41 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       note: `Line ${line}: ${note}`,
     });
     // Attach 1-based line number directly onto the recorded step
-    recorder.steps[recorder.steps.length - 1].line = line;
+    const snapshot = recorder.steps.at(-1);
+    snapshot.line = line;
+    snapshot.arithmetic = [...arithmetic];
+    if (inputKind === 'number') {
+      snapshot.number = { input: parsedInput.n, result: extra.result };
+    }
   }
 
   function resetStepTrackers() {
     stepReads = [];
     stepEdges = [];
+    arithmetic = [];
+  }
+
+  function calculate(line, operator, left, right) {
+    let result;
+    if (operator === '+') result = left + right;
+    else if (operator === '-') result = left - right;
+    else if (operator === '*') result = left * right;
+    else {
+      if (right === 0) {
+        const operation = operator === '%' ? 'Modulo' : 'Division';
+        throw new CustomCodeError(line, `${operation} by zero.`, 'Runtime Error');
+      }
+      if (operator === '%') {
+        result = left % right;
+        if (lang === 'py' && result && (result < 0) !== (right < 0)) result += right;
+      } else if (operator === '//') result = Math.floor(left / right);
+      else result = lang === 'py' ? left / right : Math.trunc(left / right);
+    }
+    if (Object.is(result, -0)) result = 0;
+    if ([left, right, result].every(Number.isFinite)) {
+      arithmetic.push({ operator, left, right, result, integerDivision: operator === '//' || (operator === '/' && lang !== 'py') });
+    }
+    return result;
   }
 
   function evalExpr(node) {
@@ -306,18 +318,13 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         const l = evalExpr(node.left);
         const r = evalExpr(node.right);
         switch (node.op) {
-          case '+': return l + r;
-          case '-': return l - r;
-          case '*': return l * r;
+          case '+':
+          case '-':
+          case '*':
           case '/':
-            if (r === 0) throw new CustomCodeError(node.line, 'Division by zero.', 'Runtime Error');
-            return lang === 'py' ? l / r : Math.trunc(l / r);
           case '//':
-            if (r === 0) throw new CustomCodeError(node.line, 'Integer division by zero.', 'Runtime Error');
-            return Math.floor(l / r);
           case '%':
-            if (r === 0) throw new CustomCodeError(node.line, 'Modulo by zero.', 'Runtime Error');
-            return l % r;
+            return calculate(node.line, node.op, l, r);
           case '==': return l === r;
           case '!=': return l !== r;
           case '<': return l < r;
@@ -394,6 +401,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     });
 
     const frameLabel = `${fn.name}(${labelArgs.join(', ')})`;
+    const callerTrackers = { stepReads, stepEdges, arithmetic };
     callStack.push(frameLabel);
     frameStack.push(local);
 
@@ -412,6 +420,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     } finally {
       frameStack.pop();
       callStack.pop();
+      ({ stepReads, stepEdges, arithmetic } = callerTrackers);
     }
     return retVal;
   }
@@ -453,18 +462,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   }
 
   function applyCompound(line, cur, op, rhs) {
-    switch (op) {
-      case '+=': return cur + rhs;
-      case '-=': return cur - rhs;
-      case '*=': return cur * rhs;
-      case '/=':
-        if (rhs === 0) throw new CustomCodeError(line, 'Division by zero.', 'Runtime Error');
-        return lang === 'py' ? cur / rhs : Math.trunc(cur / rhs);
-      case '%=':
-        if (rhs === 0) throw new CustomCodeError(line, 'Modulo by zero.', 'Runtime Error');
-        return cur % rhs;
-      default: return rhs;
-    }
+    return calculate(line, op.slice(0, -1), cur, rhs);
   }
 
   function execBlock(block) {
@@ -559,7 +557,6 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         const [t0, t1] = [stmt.left, stmt.right];
         const v0 = evalExpr(stmt.values[0]);
         const v1 = evalExpr(stmt.values[1]);
-        resetStepTrackers();
         let idx0 = null;
         let idx1 = null;
         if (t0.type === 'IndexExpr') idx0 = evalExpr(t0.index);
@@ -746,13 +743,8 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       : primaryArr
       ? `Finished execution. Final array: [${primaryArr.join(', ')}].`
       : 'Finished execution.';
-  let finalDigits = null;
-  if (inputKind === 'number' && finalResult !== undefined && typeof finalResult === 'number') {
-    finalDigits = String(Math.trunc(Math.abs(finalResult))).split('').map(Number);
-    primaryArr = finalDigits;
-  }
   record('done', lastLine, doneNote, {
-    finalDigits,
+    result: finalResult,
     sorted: primaryArr ? primaryArr.map((_, k) => k) : [],
     doneLabel: finalResult !== undefined ? String(finalResult) : 'done!',
   });

@@ -17,15 +17,17 @@ const CHIP =
   'rounded-full border border-slate-600 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-100 hover:bg-slate-700';
 
 function readCustomParams() {
-  const p = new URLSearchParams(window.location.search);
+  const params = new URLSearchParams(window.location.search);
+  const p = params.get('mode') === 'custom' ? params : new URLSearchParams();
   const tpl = CUSTOM_TEMPLATES[0];
   const lang = LANGS.some((l) => l.id === p.get('lang')) ? p.get('lang') : 'c';
   const inputKind = CUSTOM_INPUT_KINDS.some((k) => k.id === p.get('inputKind')) ? p.get('inputKind') : tpl.inputKind;
+  const code = p.get('code') ?? tpl.code[lang];
   return {
     lang,
     inputKind,
-    input: p.get('input') || tpl.defaultInput,
-    code: p.get('code') || tpl.code[lang],
+    input: p.get('input') ?? tpl.defaultInput,
+    code,
     step: Math.max(0, parseInt(p.get('step'), 10) || 0),
   };
 }
@@ -48,10 +50,9 @@ function executeSafely(code, lang, inputKind, inputText) {
   }
 }
 
-export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
+export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true }) {
   const [init] = useState(readCustomParams);
   const [lang, setLang] = useState(init.lang);
-  const [templateId, setTemplateId] = useState(CUSTOM_TEMPLATES[0].id);
   const [codeDraft, setCodeDraft] = useState(init.code);
   const [inputKind, setInputKind] = useState(init.inputKind);
   const [inputDraft, setInputDraft] = useState(init.input);
@@ -70,6 +71,7 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
   const [playing, setPlaying] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [showDocs, setShowDocs] = useState(false);
+  const templateId = CUSTOM_TEMPLATES.find((t) => t.code[lang] === codeDraft)?.id ?? '';
 
   const textareaRef = useRef(null);
   const gutterRef = useRef(null);
@@ -110,7 +112,6 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
   const handleTemplateChange = (id) => {
     const tpl = CUSTOM_TEMPLATES.find((t) => t.id === id);
     if (!tpl) return;
-    setTemplateId(id);
     const nextCode = tpl.code[lang];
     setCodeDraft(nextCode);
     setInputKind(tpl.inputKind);
@@ -133,16 +134,17 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
   }, [playing, cur, last, steps.length]);
 
   useEffect(() => {
-    if (!playing || !steps.length) return undefined;
+    if (!active || !playing || !steps.length) return undefined;
     const t = setInterval(() => setIdx((i) => Math.min(i + 1, last)), 1100 - speed * 100);
     return () => clearInterval(t);
-  }, [playing, speed, last, steps.length]);
+  }, [active, playing, speed, last, steps.length]);
 
   useEffect(() => {
-    if (playing && cur >= last) setPlaying(false);
-  }, [playing, cur, last]);
+    if (playing && (!active || cur >= last)) setPlaying(false);
+  }, [active, playing, cur, last]);
 
   useEffect(() => {
+    if (!active) return;
     syncUrl({
       mode: 'custom',
       lang: applied.lang,
@@ -151,8 +153,9 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
       code: applied.code,
       skin: skin.id,
       speed,
+      step: cur || undefined,
     });
-  }, [applied, skin.id, speed]);
+  }, [active, applied, skin.id, speed, cur]);
 
   const handleEditorKeyDown = (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -180,11 +183,24 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
   };
 
   const lines = codeDraft.split('\n');
+  const tracingDraft = applied.code === codeDraft && applied.lang === lang;
+  useEffect(() => {
+    const editor = textareaRef.current;
+    if (!editor || !activeLine || !tracingDraft) return;
+    const lineHeight = parseFloat(getComputedStyle(editor).lineHeight);
+    const top = (activeLine - 1) * lineHeight + 8;
+    if (top < editor.scrollTop || top + lineHeight > editor.scrollTop + editor.clientHeight) {
+      editor.scrollTop = Math.max(0, top - editor.clientHeight / 2);
+      if (gutterRef.current) gutterRef.current.scrollTop = editor.scrollTop;
+    }
+  }, [active, activeLine, tracingDraft]);
   const kindObj = getInputKind(inputKind);
   const dummyAlgo = { marks: {} };
 
+  if (!active) return null;
+
   return (
-    <main id="lab" tabIndex={-1} className="mt-4 grid gap-4 outline-none lg:grid-cols-2">
+    <main id="lab" tabIndex={-1} className="mt-4 grid grid-cols-1 items-start gap-4 outline-none lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
       {/* Left column: Code Editor + Test Input */}
       <section aria-label="Custom code editor" className="space-y-3">
         <div className="rounded-xl border border-slate-700 bg-slate-900 p-3">
@@ -207,7 +223,7 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="custom-tpl" className="sr-only">Starter template</label>
               <select
                 id="custom-tpl"
@@ -215,6 +231,7 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
                 onChange={(e) => handleTemplateChange(e.target.value)}
                 className="rounded-lg border border-slate-600 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100"
               >
+                <option value="" disabled>Custom source</option>
                 {CUSTOM_TEMPLATES.map((t) => (
                   <option key={t.id} value={t.id}>{t.label}</option>
                 ))}
@@ -254,8 +271,8 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
             >
               {lines.map((_, i) => {
                 const n = i + 1;
-                const isErr = error && error.line === n;
-                const isCur = !error && step && step.line === n;
+                const isErr = tracingDraft && error && error.line === n;
+                const isCur = tracingDraft && !error && step && step.line === n;
                 return (
                   <div
                     key={n}
@@ -281,6 +298,7 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
               onKeyDown={handleEditorKeyDown}
               onScroll={syncScroll}
               spellCheck={false}
+              wrap="off"
               autoCapitalize="off"
               autoComplete="off"
               autoCorrect="off"
@@ -291,7 +309,8 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-300">
               Tip: Press <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-100">Ctrl+Enter</kbd> to trace.
-              {activeLine && !error && (
+              {!tracingDraft && <span className="ml-2 text-amber-300">Run to trace your edits.</span>}
+              {tracingDraft && activeLine && !error && (
                 <span className="ml-2 text-amber-300">
                   Highlighting line <strong>{activeLine}</strong> ({humanize(step.mark)})
                 </span>
@@ -415,11 +434,13 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
           <>
             <Stage
               step={step}
+              prev={prev}
               skin={skin}
               stepKey={'custom:' + applied.lang + ':' + applied.input + ':' + cur}
               title="Custom Code"
               isLast={cur === last}
               isSleeping={!playing && cur === 0}
+              custom
             />
             <Controls
               cur={cur}
@@ -427,8 +448,14 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
               playing={playing}
               speed={speed}
               onPlay={togglePlay}
-              onBack={() => setIdx(Math.max(cur - 1, 0))}
-              onNext={() => setIdx(Math.min(cur + 1, last))}
+              onBack={() => {
+                setPlaying(false);
+                setIdx(Math.max(cur - 1, 0));
+              }}
+              onNext={() => {
+                setPlaying(false);
+                setIdx(Math.min(cur + 1, last));
+              }}
               onReset={() => {
                 setPlaying(false);
                 setIdx(0);
@@ -468,7 +495,7 @@ export default function CustomLab({ skin, speed, onSpeed, soundOn = true }) {
             steps={steps}
             cur={cur}
             algo={dummyAlgo}
-            lang={lang}
+          lang={applied.lang}
             reveal={reveal}
             onReveal={setReveal}
             onJump={(i) => {

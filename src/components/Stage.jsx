@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import ArrayStage3D from './ArrayStage3D.jsx';
 import GraphStage3D from './GraphStage3D.jsx';
+import NumberTrace from './NumberTrace.jsx';
+import TraceCompanion from './TraceCompanion.jsx';
 import { getAlgoMeta } from '../engine/meta.js';
 
 function formatOpLabel(step, isLast, title) {
@@ -18,10 +20,11 @@ function formatOpLabel(step, isLast, title) {
   return '';
 }
 
-export default function Stage({ step, skin, stepKey, title, isLast, isSleeping = false }) {
+export default function Stage({ step, prev, skin, stepKey, title, isLast, isSleeping = false, custom = false }) {
   const [resetNonce, setResetNonce] = useState(0);
   const meta = getAlgoMeta(title);
-  const opBadge = formatOpLabel(step, isLast, title);
+  const opBadge = step.number ? '' : formatOpLabel(step, isLast, title);
+  const viewSkin = custom ? { ...skin, id: 'exam', clean: true, silk: false } : skin;
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-slate-700/90 bg-slate-950 shadow-2xl">
@@ -29,9 +32,9 @@ export default function Stage({ step, skin, stepKey, title, isLast, isSleeping =
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-900/90 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-300">
-            3D: {skin.name}
+            {step.number ? 'Digit workspace' : '3D workspace'}
           </span>
-          {title && (
+          {title && !custom && (
             <>
               <span className="rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-200">
                 TIME {meta.time}
@@ -42,7 +45,7 @@ export default function Stage({ step, skin, stepKey, title, isLast, isSleeping =
             </>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        {!step.number && (step.graph || step.arr) && <div className="flex items-center gap-2">
           <span className="hidden text-[11px] text-slate-400 sm:inline">Drag to orbit · Scroll to zoom</span>
           <button
             type="button"
@@ -51,15 +54,18 @@ export default function Stage({ step, skin, stepKey, title, isLast, isSleeping =
           >
             Reset 3D View
           </button>
-        </div>
+        </div>}
       </div>
 
+      {custom && <TraceCompanion skin={skin} step={step} stepKey={stepKey} />}
       {/* 3D WebGL Viewport */}
       <div className="relative">
-        {step.graph ? (
-          <GraphStage3D step={step} skin={skin} stepKey={stepKey} resetNonce={resetNonce} />
+        {step.number ? (
+          <NumberTrace step={step} prev={prev} />
+        ) : step.graph ? (
+          <GraphStage3D step={step} skin={viewSkin} stepKey={stepKey} resetNonce={resetNonce} />
         ) : step.arr ? (
-          <ArrayStage3D step={step} skin={skin} stepKey={stepKey} isLast={isLast} isSleeping={isSleeping} resetNonce={resetNonce} />
+          <ArrayStage3D step={step} skin={viewSkin} stepKey={stepKey} isLast={isLast} isSleeping={isSleeping} resetNonce={resetNonce} />
         ) : (
           <div className="flex h-[380px] items-center justify-center text-slate-300">
             This step has no 3D state to draw.

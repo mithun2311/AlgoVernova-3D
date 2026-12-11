@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { fmt, humanize } from '../engine/format.js';
 import { lineFor } from '../engine/lines.js';
 import { ensureVisible } from '../engine/dom.js';
+import { formatCalculation } from './NumberTrace.jsx';
 
 export default function TraceTable({ steps, cur, onJump, algo, lang, reveal, onReveal }) {
   const cols = useMemo(() => {
@@ -10,6 +11,7 @@ export default function TraceTable({ steps, cur, onJump, algo, lang, reveal, onR
     return seen;
   }, [steps]);
   const hasArr = steps.some((s) => s.arr);
+  const hasArithmetic = steps.some((s) => s.arithmetic?.length);
   const boxRef = useRef(null);
   const rowRef = useRef(null);
 
@@ -36,6 +38,7 @@ export default function TraceTable({ steps, cur, onJump, algo, lang, reveal, onR
               <th scope="col" className="px-2 py-2">#</th>
               <th scope="col" className="px-2 py-2">Line</th>
               <th scope="col" className="px-2 py-2">Step</th>
+              {hasArithmetic && <th scope="col" className="px-2 py-2">Calculation</th>}
               {cols.map((c) => (
                 <th key={c} scope="col" className="px-2 py-2">{c}</th>
               ))}
@@ -69,6 +72,7 @@ export default function TraceTable({ steps, cur, onJump, algo, lang, reveal, onR
                   <td className="px-2 py-1.5 text-slate-300">{on ? '> ' : ''}{i + 1}</td>
                   <td className="px-2 py-1.5">{lineFor(algo, s, lang) || '-'}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 font-sans text-slate-100">{humanize(s.mark)}</td>
+                  {hasArithmetic && <td className="whitespace-nowrap px-2 py-1.5 text-sky-200">{s.arithmetic.map(formatCalculation).join(' → ')}</td>}
                   {cols.map((c) => {
                     const changed = prev ? fmt(prev.vars[c]) !== fmt(s.vars[c]) : s.vars[c] !== undefined;
                     return (

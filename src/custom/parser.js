@@ -808,7 +808,7 @@ function parsePython(tokens) {
     }
 
     const opTok = peek();
-    if (opTok.type === 'OP' && ['=', '+=', '-=', '*=', '/=', '%='].includes(opTok.value)) {
+    if (opTok.type === 'OP' && ['=', '+=', '-=', '*=', '/=', '//=', '%='].includes(opTok.value)) {
       pos++;
       if (first.type !== 'Ident' && first.type !== 'IndexExpr') {
         throw new CustomCodeError(opTok.line, 'Left-hand side of assignment must be a variable or list element.', 'Syntax Error');

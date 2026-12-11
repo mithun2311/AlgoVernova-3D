@@ -2,6 +2,74 @@
 
 export const CUSTOM_TEMPLATES = [
   {
+    id: 'reverse-number',
+    label: 'Reverse Number',
+    inputKind: 'number',
+    defaultInput: '64',
+    code: {
+      c: `int reverseNumber(int n) {
+  int reversed = 0;
+  while (n != 0) {
+    int digit = n % 10;
+    reversed = reversed * 10 + digit;
+    n = n / 10;
+  }
+  return reversed;
+}`,
+      java: `static int reverseNumber(int n) {
+  int reversed = 0;
+  while (n != 0) {
+    int digit = n % 10;
+    reversed = reversed * 10 + digit;
+    n = n / 10;
+  }
+  return reversed;
+}`,
+      py: `def reverse_number(n):
+    sign = -1 if n < 0 else 1
+    n = abs(n)
+    reversed_number = 0
+    while n != 0:
+        digit = n % 10
+        reversed_number = reversed_number * 10 + digit
+        n //= 10
+    return sign * reversed_number`,
+    },
+  },
+  {
+    id: 'sum-digits',
+    label: 'Sum of Digits',
+    inputKind: 'number',
+    defaultInput: '407',
+    code: {
+      c: `int sumDigits(int n) {
+  n = abs(n);
+  int total = 0;
+  while (n > 0) {
+    total += n % 10;
+    n /= 10;
+  }
+  return total;
+}`,
+      java: `static int sumDigits(int n) {
+  n = Math.abs(n);
+  int total = 0;
+  while (n > 0) {
+    total += n % 10;
+    n /= 10;
+  }
+  return total;
+}`,
+      py: `def sum_digits(n):
+    n = abs(n)
+    total = 0
+    while n > 0:
+        total += n % 10
+        n //= 10
+    return total`,
+    },
+  },
+  {
     id: 'bubble',
     label: 'Bubble Sort (Swaps & Loops)',
     inputKind: 'array',

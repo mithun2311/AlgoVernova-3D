@@ -234,19 +234,19 @@ const fastPower = {
   group: 'Basics',
   kind: 'numberPair',
   def: '2, 10',
-  hint: 'Compute a^b in O(log b) steps by squaring the base and halving the exponent whenever b is even or odd.',
+  hint: 'Compute a^b in O(log b) steps. Multiply the result by the base when the exponent is odd, then halve the exponent and square the base if another iteration is needed.',
   presets: [
     { label: '2^10', value: '2, 10' },
     { label: '3^5', value: '3, 5' },
   ],
   code: {
     c: [
-      'long power(long base, int exp) {',
-      '    long res = 1;',
+      'long long power(long long base, int exp) {',
+      '    long long res = 1;',
       '    while (exp > 0) {',
       '        if (exp % 2 == 1) res *= base;',
-      '        base *= base;',
       '        exp /= 2;',
+      '        if (exp > 0) base *= base;',
       '    }',
       '    return res;',
       '}',
@@ -256,8 +256,8 @@ const fastPower = {
       '    long res = 1;',
       '    while (exp > 0) {',
       '        if (exp % 2 == 1) res *= base;',
-      '        base *= base;',
       '        exp /= 2;',
+      '        if (exp > 0) base *= base;',
       '    }',
       '    return res;',
       '}',
@@ -268,8 +268,8 @@ const fastPower = {
       '    while exp > 0:',
       '        if exp % 2 == 1:',
       '            res *= base',
-      '        base *= base',
       '        exp //= 2',
+      '        if exp > 0: base *= base',
       '    return res',
     ].join('\n'),
   },
@@ -277,12 +277,15 @@ const fastPower = {
     init: L(2, 2, 2),
     loop: L(3, 3, 3),
     odd: L(4, 4, 5),
-    sq: L(5, 5, 6),
-    half: L(6, 6, 7),
+    sq: L(6, 6, 7),
+    half: L(5, 5, 6),
     ret: L(8, 8, 8),
   },
   run({ a, b }) {
     if (b > 30) throw new InputError('Keep exponent <= 30 so numbers stay readable.');
+    if (BigInt(a) ** BigInt(b) > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new InputError('Choose a smaller base or exponent so the trace can show the exact result.');
+    }
     const rec = createRecorder();
     let base = a;
     let exp = b;
@@ -300,10 +303,12 @@ const fastPower = {
         res *= base;
         rec.push('odd', snap({ active: [0, 2], colors: { 0: 'cons', 1: 'other', 2: 'sorted' }, vars: { base, exp, res }, note: `exp is odd -> res *= ${base} = ${res}.` }));
       }
-      base *= base;
-      rec.push('sq', snap({ active: [0], vars: { base, exp, res }, note: `Square base -> base = ${base}.` }));
       exp = Math.floor(exp / 2);
       rec.push('half', snap({ active: [1], vars: { base, exp, res }, note: `Halve exponent -> exp = ${exp}.` }));
+      if (exp > 0) {
+        base *= base;
+        rec.push('sq', snap({ active: [0], vars: { base, exp, res }, note: `Square base -> base = ${base}.` }));
+      }
     }
     rec.push('ret', { arr: [res], sorted: [0], doneLabel: `${a}^${b} = ${res}`, vars: { res }, note: `Result: ${a}^${b} = ${res}.` });
     return rec.steps;

@@ -294,6 +294,13 @@ export function tokenize(source, lang) {
       continue;
     }
 
+    if (lang === 'py' && src.startsWith('//=', i)) {
+      push('OP', '//=', line, col);
+      i += 3;
+      col += 3;
+      continue;
+    }
+
     // Two-character operators
     const two = src.slice(i, i + 2);
     if (TWO_CHAR_OPS.has(two)) {
