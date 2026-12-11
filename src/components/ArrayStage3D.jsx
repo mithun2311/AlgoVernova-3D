@@ -17,6 +17,13 @@ const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) 
 
 // Each actor has its own way of physically MODIFYING (swapping) the bars
 const TRAVEL = { spider: 1.0, cat: 0.85, puppy: 0.95, exam: 0.6 };
+function frameStage(camera, controls, tiles, skin) {
+  const pet = tiles && (skin === 'cat' || skin === 'puppy');
+  const web = tiles && skin === 'spider';
+  camera.position.set(0, pet ? 2.9 : 3.7, pet ? 9.1 : 11.2);
+  controls.target.set(0, pet ? 0.95 : web ? 2.25 : 1.9, 0);
+  controls.update();
+}
 
 const COLORS = {
   idle: { color: 0x3b4963, emissive: 0x0f172a, intensity: 0.25 },
@@ -52,21 +59,19 @@ function makeLabelTexture(text, bgColor = 'transparent', textColor = '#ffffff', 
   return tex;
 }
 
-export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, resetNonce }) {
+export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, resetNonce, stepDuration }) {
   const mountRef = useRef(null);
   const stateRef = useRef({ step, skin, isLast, isSleeping });
-  stateRef.current = { step, skin, isLast, isSleeping };
+  stateRef.current = { step, skin, isLast, isSleeping, stepDuration };
 
   const controlsRef = useRef(null);
   const cameraRef = useRef(null);
   const [webglError, setWebglError] = useState(false);
 
   useEffect(() => {
-    if (!resetNonce || !cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 3.7, 11.2);
-    controlsRef.current.target.set(0, 1.9, 0);
-    controlsRef.current.update();
-  }, [resetNonce]);
+    if (!cameraRef.current || !controlsRef.current) return;
+    frameStage(cameraRef.current, controlsRef.current, step.tiles, skin.id);
+  }, [resetNonce, step.tiles, skin.id]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -95,30 +100,30 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.55;
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-    camera.position.set(0, 3.7, 11.2);
+    scene.environmentIntensity = 0.38;
+    const stageFov = (aspect) => Math.max(42, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(21)) / aspect)));
+    const camera = new THREE.PerspectiveCamera(stageFov(width / height), width / height, 0.1, 100);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.target.set(0, 1.9, 0);
     controls.minDistance = 5;
     controls.maxDistance = 20;
     controls.maxPolarAngle = Math.PI / 1.9;
     controlsRef.current = controls;
+    frameStage(camera, controls, stateRef.current.step.tiles, stateRef.current.skin.id);
 
     // Studio Lighting
-    scene.add(new THREE.AmbientLight(0xcbd5e1, 0.8));
+    scene.add(new THREE.HemisphereLight(0xe9eef7, 0x68574c, 0.68));
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+    const keyLight = new THREE.DirectionalLight(0xfff2e4, 1.22);
     keyLight.position.set(4, 9, 6);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.7);
+    const rimLight = new THREE.DirectionalLight(0xc8e3ff, 0.8);
     rimLight.position.set(-6, 5, -5);
     scene.add(rimLight);
 
@@ -234,8 +239,23 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     let currentBarW = 0.8;
     const barW_of = () => currentBarW;
 
+    function disposeSceneObjects(group) {
+      const resources = new Set();
+      group.traverse(({ geometry, material }) => {
+        if (geometry) resources.add(geometry);
+        for (const mat of [].concat(material || [])) {
+          resources.add(mat);
+          for (const property of Object.values(mat)) {
+            if (property?.isTexture) resources.add(property);
+          }
+        }
+      });
+      resources.forEach(resource => resource.dispose());
+    }
+
     function rebuildBars(count) {
-      while (barsGroup.children.length) barsGroup.remove(barsGroup.children[0]);
+      disposeSceneObjects(barsGroup);
+      barsGroup.clear();
       barEntries = [];
       const spacing = Math.min(1.15, 9.4 / Math.max(1, count));
       const barW = Math.min(0.82, spacing * 0.76);
@@ -300,6 +320,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           wireMat,
           valSprite,
           valMat,
+          idxSprite,
           lastLabel: null,
           currentH: 1,
           targetX: x,
@@ -328,7 +349,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       animId = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
-      const { step: st, skin: sk, isLast: done, isSleeping: sleeping } = stateRef.current;
+      const { step: st, skin: sk, isLast: done, isSleeping: sleeping, stepDuration: duration } = stateRef.current;
 
       if (st && Array.isArray(st.arr)) {
         const arr = st.arr;
@@ -349,17 +370,25 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         // ---- detect a REAL swap (two slots exchanged values) and start this actor's own travel style ----
         if (st !== lastStepRef) {
           lastStepRef = st;
-          travel = null;
-          if (prevArr && prevArr.length === n) {
+          let moves = st.moves;
+          if (swapArr.length === 2 && arr[swapArr[0]] !== arr[swapArr[1]]) {
+            const [a, b] = swapArr;
+            moves = { [a]: b, [b]: a };
+          } else if (!st.tiles && prevArr && prevArr.length === n) {
             const ch = [];
             for (let i = 0; i < n; i++) if (prevArr[i] !== arr[i]) ch.push(i);
             if (ch.length === 2 && prevArr[ch[0]] === arr[ch[1]] && prevArr[ch[1]] === arr[ch[0]]) {
               const [ia, ib] = ch;
-              const tmp = barEntries[ia].currentH;
-              barEntries[ia].currentH = barEntries[ib].currentH;
-              barEntries[ib].currentH = tmp;
-              travel = { a: ia, b: ib, start: t, dur: TRAVEL[sk.id] || 0.8, id: sk.id };
+              moves = { [ia]: ib, [ib]: ia };
             }
+          }
+          const destinations = Object.keys(moves || {}).map(Number);
+          travel = destinations.length ? {
+            a: destinations[0], moves, start: t, dur: Math.min(duration ?? Infinity, TRAVEL[sk.id]), id: sk.id,
+          } : null;
+          if (travel && !st.tiles) {
+            const heights = barEntries.map(entry => entry.currentH);
+            destinations.forEach(i => { barEntries[i].currentH = heights[moves[i]]; });
           }
           prevArr = arr.slice();
         }
@@ -370,9 +399,11 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         for (let i = 0; i < n; i++) {
           const entry = barEntries[i];
           const v = arr[i];
+          entry.holder.visible = v !== null;
+          entry.idxSprite.visible = !st.tiles;
           const norm = max === min ? 0.55 : 0.22 + ((v - min) / (max - min)) * 0.78;
-          const targetH = 0.55 + norm * 2.25;
-          entry.currentH += (targetH - entry.currentH) * Math.min(1, dt * 14);
+          const targetH = st.tiles ? currentBarW : 0.55 + norm * 2.25;
+          entry.currentH = st.tiles ? targetH : THREE.MathUtils.lerp(entry.currentH, targetH, Math.min(1, dt * 14));
 
           const customColor = st.colors && st.colors[i];
           const isSwap = swapArr.includes(i);
@@ -383,9 +414,9 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
           // ---- per-actor modification motion ----
           let ox = 0, oy = 0, oz = 0, ry = 0, rz = 0, coc = 0;
-          if (travel && (i === travel.a || i === travel.b) && tp < 1) {
+          if (traveling && travel.moves[i] !== undefined) {
             const isA = i === travel.a;
-            const other = barEntries[isA ? travel.b : travel.a];
+            const other = barEntries[travel.moves[i]];
             const e = easeInOut(tp);
             const sn = Math.sin(Math.PI * tp);
             ox = (other.targetX - entry.targetX) * (1 - e);
@@ -393,14 +424,12 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               // Web-Zip: bars are cocooned in silk, hoisted into the air, swung across and spun
               oy = sn * (isA ? 0.9 : 0.5);
               oz = (isA ? 0.8 : -0.8) * sn;
-              ry = (isA ? 1 : -1) * e * Math.PI * 2;
+              ry = (isA ? 0.35 : -0.35) * sn;
               coc = 1 - Math.pow(tp, 3);
             } else if (travel.id === 'cat') {
-              // Paw-Bat: swatted along the floor, tumbling and wobbling like a toy
-              oz = (isA ? 0.95 : -0.55) * sn;
-              oy = Math.abs(Math.sin(tp * Math.PI * 2)) * 0.22 * (1 - tp);
-              rz = Math.sin(tp * Math.PI * 3) * 0.3 * (1 - tp) * (isA ? 1 : -1);
-              ry = (isA ? 0.6 : -0.45) * sn;
+              // The paw nudges the tile along the floor with a slight turn.
+              oz = (isA ? 0.48 : -0.38) * sn;
+              ry = (isA ? 0.28 : -0.22) * sn;
             } else if (travel.id === 'puppy') {
               // Nose-Plow & Fetch-Hop: one bar is bulldozed by the snout, the other bounds over it
               if (isA) {
@@ -447,7 +476,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           barTops.push(new THREE.Vector3(entry.holder.position.x, entry.currentH + oy + 0.12, entry.holder.position.z));
         }
 
-        const focus = (swapArr.length ? swapArr : activeArr).filter((i) => i >= 0 && i < n);
+        const focus = (traveling ? [travel.a, ...Object.keys(travel.moves).map(Number).filter(i => i !== travel.a)] :
+          swapArr.length ? swapArr : activeArr).filter((i) => i >= 0 && i < n);
         const pA = focus.length > 0 ? barTops[focus[0]] : null;
         const pB = focus.length > 1 ? barTops[focus[1]] : null;
         const midBar = barTops[Math.floor(n / 2)] || new THREE.Vector3(0, 1.5, -0.2);
@@ -531,7 +561,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
         // =========== CAT: living 4-legged kitten — sleeps with Zzz, walks with 4 legs, pushes blocks ===========
         if (isCat) {
-          const breath = 1 + Math.sin(t * 2.2) * 0.032;
+          const breath = 1 + Math.sin(t * 2.2) * 0.012;
           cat.body.scale.set(1, breath, 1);
           if (sleeping) {
             cat.root.position.lerp(new THREE.Vector3(-2.6, -0.18 + Math.sin(t * 2.0) * 0.015, 0.95), dt * 8);
@@ -552,7 +582,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             const isSwapping = swapArr.length > 0;
             const activeX = traveling ? barTops[travel.a].x : pA.x;
             const activeZ = traveling ? barTops[travel.a].z : pA.z;
-            const faceDir = pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
+            const faceDir = traveling ? Math.sign(barEntries[travel.a].targetX - barEntries[travel.moves[travel.a]].targetX) :
+              pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
             const pushOffset = currentBarW * 0.5 + 0.52;
             const tgtX = activeX - faceDir * pushOffset;
             const tgtZ = isSwapping || traveling ? activeZ + 0.18 : 0.78;
@@ -564,7 +595,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             cat.root.position.lerp(new THREE.Vector3(tgtX, walkBob, tgtZ), dt * 12);
             cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, faceDir * 0.95, dt * 12);
 
-            if (isWalking) {
+            if (isWalking && !traveling) {
               const g = Math.sin(t * 14) * 0.55;
               cat.body.rotation.x = 0.08;
               cat.frontLegL.rotation.x = g;
@@ -596,7 +627,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               pawBadge.rotation.y = t * 1.8;
             }
           } else {
-            cat.root.position.lerp(new THREE.Vector3(midBar.x, midBar.y - 0.12, -0.2), dt * 8);
+            cat.root.position.lerp(new THREE.Vector3(midBar.x - 1.8, 0, 0.8), dt * 8);
             cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, 0, dt * 8);
             cat.body.rotation.x = THREE.MathUtils.lerp(cat.body.rotation.x, 0, dt * 8);
             cat.frontLegL.rotation.x = Math.sin(t * 2) * 0.05;
@@ -612,7 +643,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
         // =========== DOG: living 4-legged Beagle — sleeps with Zzz, trots with 4 legs, pushes blocks ===========
         if (isPuppy) {
-          const breath = 1 + Math.sin(t * 2.1) * 0.036;
+          const breath = 1 + Math.sin(t * 2.1) * 0.013;
           puppy.body.scale.set(1, breath, 1);
           if (sleeping) {
             puppy.root.position.lerp(new THREE.Vector3(-2.6, -0.2 + Math.sin(t * 1.9) * 0.015, 0.95), dt * 8);
@@ -633,7 +664,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             const isSwapping = swapArr.length > 0;
             const activeX = traveling ? barTops[travel.a].x : pA.x;
             const activeZ = traveling ? barTops[travel.a].z : pA.z;
-            const faceDir = pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
+            const faceDir = traveling ? Math.sign(barEntries[travel.a].targetX - barEntries[travel.moves[travel.a]].targetX) :
+              pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
             const pushOffset = currentBarW * 0.5 + 0.68;
             const tgtX = activeX - faceDir * pushOffset;
             const tgtZ = isSwapping || traveling ? activeZ + 0.18 : 0.82;
@@ -645,7 +677,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             puppy.root.position.lerp(new THREE.Vector3(tgtX, walkBob, tgtZ), dt * 12);
             puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, faceDir * 1.02, dt * 12);
 
-            if (isWalking) {
+            if (isWalking && !traveling) {
               const g = Math.sin(t * 15) * 0.6;
               puppy.body.rotation.x = 0.05;
               puppy.frontLegL.rotation.x = g;
@@ -682,7 +714,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               boneBadge.rotation.y = t * 2.2;
             }
           } else {
-            puppy.root.position.lerp(new THREE.Vector3(midBar.x, midBar.y - 0.12, -0.2), dt * 8);
+            puppy.root.position.lerp(new THREE.Vector3(midBar.x - 1.8, 0, 0.8), dt * 8);
             puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, -Math.PI * 0.35, dt * 8);
             puppy.body.rotation.x = THREE.MathUtils.lerp(puppy.body.rotation.x, 0, dt * 8);
             puppy.headGroup.rotation.x = 0.06 + Math.sin(t * 2.1) * 0.03;
@@ -729,6 +761,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       if (!container) return;
       const w = container.clientWidth || 640;
       camera.aspect = w / height;
+      camera.fov = stageFov(camera.aspect);
       camera.updateProjectionMatrix();
       renderer.setSize(w, height);
     };
@@ -737,6 +770,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', onResize);
+      disposeSceneObjects(scene);
       envTex.dispose();
       pmrem.dispose();
       controls.dispose();

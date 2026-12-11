@@ -440,6 +440,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
               title="Custom Code"
               isLast={cur === last}
               isSleeping={!playing && cur === 0}
+              stepDuration={playing ? (1100 - speed * 100) / 1000 : undefined}
               custom
             />
             <Controls

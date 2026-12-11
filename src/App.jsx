@@ -247,16 +247,16 @@ function Lab() {
 
           {mode === 'custom' && (
           <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300">
-            <span className="hidden sm:inline">Companion</span>
+            <span className="hidden sm:inline">3D Character</span>
             <select
-              aria-label="Trace companion"
+              aria-label="Select 3D Character"
               value={skinId}
               onChange={(e) => setSkinId(e.target.value)}
               className="rounded bg-slate-950 px-2 py-1 text-xs font-semibold text-amber-300 outline-none sm:text-sm"
             >
               {SKINS.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.clean ? 'No companion' : s.name}
+                  {s.name}
                 </option>
               ))}
             </select>

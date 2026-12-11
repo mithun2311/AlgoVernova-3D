@@ -25,45 +25,6 @@
   box-shadow: 0 14px 36px #02061766;
 }
 
-.trace-companion {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  align-items: center;
-  gap: 1rem;
-  background: linear-gradient(110deg, #172331, #111c2e 58%, #0d1829);
-  border-bottom: 1px solid #26364b;
-}
-
-.trace-companion-portrait {
-  height: clamp(6rem, 17vw, 10rem);
-  overflow: hidden;
-  mask-image: linear-gradient(to right, black 75%, transparent);
-}
-
-.trace-companion img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 38%;
-  animation: companion-focus 420ms ease-out both;
-}
-
-.trace-companion-caption {
-  display: grid;
-  gap: 0.28rem;
-  padding: 0.75rem 1rem 0.75rem 0;
-}
-
-.trace-companion-caption strong {
-  font-size: clamp(0.9rem, 2vw, 1.2rem);
-  line-height: 1.25;
-}
-
-@keyframes companion-focus {
-  from { transform: scale(1); }
-  to { transform: scale(1.035); }
-}
-
 .number-trace {
   display: grid;
   gap: 0.9rem;
@@ -162,10 +123,6 @@
   padding: 0.25rem 0.45rem;
   background: #1d3048;
   border-radius: 0.25rem;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .trace-companion img { animation: none; }
 }
 
 /* Spider silk: drawn from one index/node to the other each step */

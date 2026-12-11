@@ -425,7 +425,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     return retVal;
   }
 
-  function assignTarget(line, target, op, val) {
+  function assignTarget(line, target, op, val, source) {
     if (target.type === 'Ident') {
       const next = op === '=' ? val : applyCompound(line, getVar(line, target.name), op, val);
       setVar(target.name, next, false);
@@ -441,19 +441,27 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         throw new CustomCodeError(line, `Array index ${idx} out of bounds (0..${obj.length - 1}).`, 'Runtime Error');
       }
       if (obj === primaryArr) stepReads.push(idx);
-      const next = op === '=' ? val : applyCompound(line, obj[idx], op, val);
+      const previous = obj[idx];
+      const next = op === '=' ? val : applyCompound(line, previous, op, val);
       obj[idx] = next;
 
       // Detect completion of C/Java 3-step swap: t = a[i]; a[i] = a[j]; a[j] = t;
       let swapIndices = null;
-      if (
-        obj === primaryArr &&
-        pendingTemp &&
-        pendingTemp.value === next &&
-        pendingTemp.index !== idx
-      ) {
-        swapIndices = [pendingTemp.index, idx];
-        pendingTemp = null;
+      if (obj === primaryArr && pendingTemp) {
+        const temp = pendingTemp;
+        if (idx === temp.index && op === '=' && previous === temp.value && source?.type === 'IndexExpr') {
+          const from = stepReads[0];
+          if (source.object.type === 'Ident' && lookupScope(source.object.name)?.get(source.object.name) === primaryArr && from !== idx && obj[from] === next) {
+            temp.destination = from;
+            temp.replacement = next;
+          }
+        } else if (idx === temp.destination && op === '=' && source?.type === 'Ident' && source.name === temp.varName &&
+                   previous === temp.replacement && obj[temp.index] === previous && next === temp.value && next !== previous) {
+          swapIndices = [temp.index, idx];
+          pendingTemp = null;
+        } else if (idx === temp.index || idx === temp.destination) {
+          pendingTemp = null;
+        }
       }
       const arrLabel = target.object.type === 'Ident' ? target.object.name : 'arr';
       return { desc: `${arrLabel}[${idx}] = ${fmtShort(next)}`, swapIndices };
@@ -542,7 +550,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         ) {
           pendingTemp = { varName: stmt.target.name, index: stepReads[0], value: val };
         }
-        const { desc, swapIndices } = assignTarget(stmt.line, stmt.target, stmt.op, val);
+        const { desc, swapIndices } = assignTarget(stmt.line, stmt.target, stmt.op, val, stmt.value);
         if (swapIndices) {
           record('swap', stmt.line, `Complete swap at indices ${swapIndices[0]} and ${swapIndices[1]} (${desc}).`, {
             swap: swapIndices,
@@ -555,6 +563,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
 
       case 'Swap': {
         const [t0, t1] = [stmt.left, stmt.right];
+        const before = primaryArr?.slice();
         const v0 = evalExpr(stmt.values[0]);
         const v1 = evalExpr(stmt.values[1]);
         let idx0 = null;
@@ -566,9 +575,16 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         const isArrSwap =
           t0.type === 'IndexExpr' &&
           t1.type === 'IndexExpr' &&
+          t0.object.type === 'Ident' &&
+          t1.object.type === 'Ident' &&
+          lookupScope(t0.object.name)?.get(t0.object.name) === primaryArr &&
+          lookupScope(t1.object.name)?.get(t1.object.name) === primaryArr &&
           idx0 !== null &&
           idx1 !== null &&
-          idx0 !== idx1;
+          idx0 !== idx1 &&
+          before[idx0] !== before[idx1] &&
+          primaryArr[idx0] === before[idx1] &&
+          primaryArr[idx1] === before[idx0];
         if (isArrSwap) {
           record('swap', stmt.line, `Swap indices ${idx0} and ${idx1}: ${r0.desc}, ${r1.desc}.`, {
             swap: [idx0, idx1],

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 
 /* =====================================================================
    AlgoVerse 3D actors - v4 (Photorealistic Reference-Matched Models)
@@ -97,6 +98,48 @@ function loftCurve(points, rStart, rEnd, mat, { tubularSegs = 28, radialSegs = 1
 function thinTube(points, radius, mat, seg = 12) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
   return new THREE.Mesh(new THREE.TubeGeometry(curve, seg, radius, 6, false), mat);
+}
+
+// Short strands follow the coat pattern and break up the smooth mesh silhouette.
+function addCoatStrands(mesh, count, length, flow) {
+  let seed = 2147;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const sampler = new MeshSurfaceSampler(mesh).setRandomGenerator(random).build();
+  mesh.updateMatrix();
+  const normals = new THREE.Matrix3().getNormalMatrix(mesh.matrix);
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const tip = new THREE.Vector3();
+  const uv = new THREE.Vector2();
+  const color = new THREE.Color();
+  const texture = mesh.material.map;
+  texture.updateMatrix();
+  const canvas = texture.image;
+  const colors = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  const positions = new Float32Array(count * 6);
+  const strands = new Float32Array(count * 6);
+  for (let i = 0; i < count; i++) {
+    sampler.sample(p, n, undefined, uv);
+    texture.transformUv(uv);
+    const pixel = (Math.min(canvas.height - 1, Math.floor(uv.y * canvas.height)) * canvas.width +
+      Math.min(canvas.width - 1, Math.floor(uv.x * canvas.width))) * 4;
+    color.setRGB(colors[pixel] / 255, colors[pixel + 1] / 255, colors[pixel + 2] / 255, THREE.SRGBColorSpace);
+    p.applyMatrix4(mesh.matrix);
+    n.applyNormalMatrix(normals);
+    const strandLength = length * (0.55 + random() * 0.75);
+    tip.copy(p).addScaledVector(n, strandLength).addScaledVector(flow, strandLength * 0.75);
+    p.toArray(positions, i * 6);
+    tip.toArray(positions, i * 6 + 3);
+    color.multiplyScalar(0.58).toArray(strands, i * 6);
+    color.multiplyScalar(1.65).toArray(strands, i * 6 + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(strands, 3));
+  mesh.parent.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.46 })));
 }
 
 // ---------- procedural textures ----------
@@ -491,9 +534,9 @@ export function createSpiderMan3D() {
     map: redT.map,
     bumpMap: redT.bump,
     bumpScale: 0.035,
-    roughness: 0.42,
-    metalness: 0.08,
-    clearcoat: 0.25,
+    roughness: 0.55,
+    metalness: 0,
+    clearcoat: 0.06,
     clearcoatRoughness: 0.4,
     sheen: 0.55,
     sheenColor: new THREE.Color(0xff7a7a),
@@ -521,11 +564,11 @@ export function createSpiderMan3D() {
     map: lensMeshTexture(),
     color: 0xf8fafc,
     emissive: 0xcbd5e1,
-    emissiveIntensity: 0.22,
-    roughness: 0.06,
-    metalness: 0.1,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    emissiveIntensity: 0.035,
+    roughness: 0.26,
+    metalness: 0,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.22,
     side: THREE.DoubleSide,
   });
 
@@ -872,6 +915,7 @@ export function createCat3D() {
   torso.scale.set(0.92, 1.0, 0.98);
   torso.position.set(0, 0.44, -0.02);
   body.add(torso);
+  addCoatStrands(torso, 2700, 0.014, new THREE.Vector3(0, -0.55, -1));
 
   // Soft haunches & shoulders
   [-1, 1].forEach((s) => {
@@ -901,6 +945,7 @@ export function createCat3D() {
   const skull = ell(0.205, 0.182, 0.188, headCoat, 36, 28);
   skull.rotation.y = -Math.PI / 2; // align UV center to +Z
   headGroup.add(skull);
+  addCoatStrands(skull, 1150, 0.010, new THREE.Vector3(0, -1, -0.3));
 
   // Fluffy cheek ruffs
   [-1, 1].forEach((s) => {
@@ -980,6 +1025,7 @@ export function createCat3D() {
     });
   });
   headGroup.rotation.x = 0.08;
+  headGroup.scale.setScalar(0.88);
   body.add(headGroup);
 
   // Striped tabby front & back legs with cream paws
@@ -1126,6 +1172,7 @@ export function createPuppy3D() {
   torso.scale.set(0.86, 1.0, 1.04);
   torso.position.set(0, 0.54, -0.02);
   body.add(torso);
+  addCoatStrands(torso, 3000, 0.010, new THREE.Vector3(0, -0.6, -1));
 
   // Muscular tan/white hindquarters
   [-1, 1].forEach((s) => {
@@ -1155,6 +1202,7 @@ export function createPuppy3D() {
   const skull = ell(0.19, 0.18, 0.195, headMat, 36, 28);
   skull.rotation.y = -Math.PI / 2;
   headGroup.add(skull);
+  addCoatStrands(skull, 1200, 0.007, new THREE.Vector3(0, -1, -0.25));
 
   // White Beagle muzzle
   const snout = ell(0.095, 0.08, 0.175, whiteMat, 24, 18);
@@ -1171,7 +1219,7 @@ export function createPuppy3D() {
   headGroup.add(thinTube([[0, -0.055, 0.37], [0, -0.09, 0.355], [-0.06, -0.11, 0.28], [-0.1, -0.1, 0.19]], 0.0035, darkLine));
   headGroup.add(thinTube([[0, -0.055, 0.37], [0, -0.09, 0.355], [0.06, -0.11, 0.28], [0.1, -0.1, 0.19]], 0.0035, darkLine));
   const tongue = ell(0.036, 0.011, 0.068, tongueMat, 14, 8);
-  tongue.position.set(0, -0.12, 0.3);
+  tongue.position.set(0, -0.105, 0.275);
   tongue.rotation.x = 0.35;
   headGroup.add(tongue);
 

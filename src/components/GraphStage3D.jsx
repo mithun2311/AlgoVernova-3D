@@ -76,7 +76,7 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.38;
     const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 100);
     camera.position.set(0, 5.2, 10.5);
     cameraRef.current = camera;
@@ -88,11 +88,11 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
     controls.maxDistance = 20;
     controlsRef.current = controls;
 
-    scene.add(new THREE.AmbientLight(0xcbd5e1, 0.85));
+    scene.add(new THREE.HemisphereLight(0xe9eef7, 0x68574c, 0.85));
     const dir = new THREE.DirectionalLight(0xffffff, 1.3);
     dir.position.set(5, 10, 7);
     scene.add(dir);
-    const rim = new THREE.DirectionalLight(0x38bdf8, 0.65);
+    const rim = new THREE.DirectionalLight(0xc8e3ff, 0.8);
     rim.position.set(-6, 4, -6);
     scene.add(rim);
 
