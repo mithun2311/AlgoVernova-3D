@@ -46,6 +46,14 @@ export default function Stage({ step, prev, skin, stepKey, title, isLast, isSlee
             </>
           )}
         </div>
+        {(skin.id === 'cat' || skin.id === 'puppy') && (
+          <a
+            href={import.meta.env.BASE_URL + 'actors/credits.html'}
+            className="text-xs text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-slate-200"
+          >
+            Model credits
+          </a>
+        )}
         {(step.graph || arrayStep.arr) && <div className="flex items-center gap-2">
           <span className="hidden text-[11px] text-slate-400 sm:inline">Drag to orbit · Scroll to zoom</span>
           <button

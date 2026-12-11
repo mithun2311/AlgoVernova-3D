@@ -607,31 +607,27 @@ export function createSpiderMan3D() {
   waist.scale.set(1.015, 1.0, 0.635);
   body.add(waist);
 
-  // Subtle sculpted pecs + lats + traps
+  // Shape the chest in the fabric mesh so lighting follows one continuous surface.
+  const chestPositions = torso.geometry.attributes.position;
+  for (let i = 0; i < chestPositions.count; i++) {
+    const x = Math.abs(chestPositions.getX(i));
+    const y = chestPositions.getY(i);
+    const z = chestPositions.getZ(i);
+    if (z <= 0) continue;
+    const contour = 0.047 * Math.exp(-(((x - 0.12) / 0.11) ** 2 + ((y - 0.28) / 0.17) ** 2));
+    chestPositions.setZ(i, z + contour);
+  }
+  torso.geometry.computeVertexNormals();
+
+  // Tailored seams along the sides of the suit.
   [-1, 1].forEach((s) => {
-    const pec = ell(0.135, 0.105, 0.085, red, 24, 18);
-    pec.position.set(s * 0.118, 0.27, 0.125);
-    pec.rotation.z = s * -0.15;
-    body.add(pec);
-
-    const lat = ell(0.085, 0.18, 0.075, blue, 20, 14);
-    lat.position.set(s * 0.24, 0.12, -0.02);
-    lat.rotation.z = s * 0.25;
-    body.add(lat);
-
-    const trap = ell(0.11, 0.055, 0.085, red, 18, 14);
-    trap.position.set(s * 0.11, 0.47, -0.02);
-    trap.rotation.z = s * -0.45;
-    body.add(trap);
-
-    // Blue shoulder-rib trim strap (Advanced Suit detail)
     const strap = thinTube(
       [
         [s * 0.23, 0.42, 0.08],
         [s * 0.25, 0.26, 0.14],
         [s * 0.2, 0.08, 0.16],
       ],
-      0.012,
+      0.0045,
       blue,
       10
     );
@@ -709,20 +705,23 @@ export function createSpiderMan3D() {
   body.add(neck);
 
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.76, 0.02);
-  const cranium = ell(0.185, 0.22, 0.2, red, 36, 28);
+  headGroup.position.set(0, 0.72, 0.02);
+  headGroup.scale.setScalar(0.79);
+  const profile = new THREE.SplineCurve([
+    [0.001, -0.229], [0.066, -0.218], [0.111, -0.174], [0.147, -0.108], [0.177, -0.03],
+    [0.184, 0.045], [0.178, 0.117], [0.15, 0.179], [0.10, 0.211], [0.001, 0.227],
+  ].map(([radius, y]) => new THREE.Vector2(radius, y)));
+  const cranium = latheBody(profile.getPoints(42).map(point => [Math.max(0.001, point.x), point.y]), red, 56);
+  const face = cranium.geometry.attributes.position;
+  for (let i = 0; i < face.count; i++) {
+    const x = face.getX(i);
+    const y = face.getY(i);
+    const z = face.getZ(i);
+    const bridge = z > 0 ? 0.035 * Math.exp(-((x / 0.044) ** 2 + ((y + 0.058) / 0.055) ** 2)) : 0;
+    face.setZ(i, z * 1.065 + bridge + 0.035 * THREE.MathUtils.smoothstep(-y, 0.01, 0.225));
+  }
+  cranium.geometry.computeVertexNormals();
   headGroup.add(cranium);
-  const jaw = ell(0.142, 0.12, 0.158, red, 28, 20);
-  jaw.position.set(0, -0.12, 0.036);
-  headGroup.add(jaw);
-  const chin = ell(0.072, 0.052, 0.074, red, 20, 14);
-  chin.position.set(0, -0.2, 0.086);
-  headGroup.add(chin);
-
-  // Subtle nose bridge & brow contour under mask
-  const nose = ell(0.018, 0.042, 0.024, red, 12, 10);
-  nose.position.set(0, -0.055, 0.198);
-  headGroup.add(nose);
 
   // Iconic angular black-framed white lenses (PS5 Advanced Suit style)
   function lensShape(sc) {
@@ -734,8 +733,8 @@ export function createSpiderMan3D() {
   }
   const rimMat = new THREE.MeshStandardMaterial({ color: 0x07090e, roughness: 0.3, metalness: 0.25, side: THREE.DoubleSide });
   [-1, 1].forEach((s) => {
-    const rimGeo = new THREE.ExtrudeGeometry(lensShape(1.2), {
-      depth: 0.014,
+    const rimGeo = new THREE.ExtrudeGeometry(lensShape(1.02), {
+      depth: 0.008,
       bevelEnabled: true,
       bevelThickness: 0.006,
       bevelSize: 0.004,
@@ -743,8 +742,8 @@ export function createSpiderMan3D() {
       curveSegments: 20,
     });
     const rim = new THREE.Mesh(rimGeo, rimMat);
-    const lensGeo = new THREE.ExtrudeGeometry(lensShape(0.88), {
-      depth: 0.014,
+    const lensGeo = new THREE.ExtrudeGeometry(lensShape(0.82), {
+      depth: 0.006,
       bevelEnabled: true,
       bevelThickness: 0.008,
       bevelSize: 0.004,
@@ -781,7 +780,7 @@ export function createSpiderMan3D() {
     th.position.set(side * -0.052, -0.045, 0.012);
     th.rotation.z = side * -0.8;
     hand.add(th);
-    hand.scale.setScalar(1.25);
+    hand.scale.setScalar(1.05);
     return hand;
   }
 

@@ -9,6 +9,7 @@ import {
   createExamCone3D,
   createWebCocoon3D,
 } from '../skins/actors3d.js';
+import { createPetModel } from '../skins/petModels.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -117,7 +118,9 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     const keyLight = new THREE.DirectionalLight(0xfff2e4, 1.22);
     keyLight.position.set(4, 9, 6);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.normalBias = 0.025;
+    keyLight.shadow.bias = -0.0002;
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0xc8e3ff, 0.8);
@@ -139,9 +142,10 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
     const trim = new THREE.Mesh(
       new THREE.BoxGeometry(10.6, 0.04, 3.26),
-      new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0x0ea5e9, emissiveIntensity: 0.12, roughness: 0.3 })
+      new THREE.MeshStandardMaterial({ color: 0x3a414e, roughness: 0.83 })
     );
     trim.position.set(0, 0.0, 0.25);
+    trim.receiveShadow = true;
     scene.add(trim);
 
     // Subtle background spiderweb rings
@@ -173,6 +177,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     const spider = createSpiderMan3D();
     const cat = createCat3D();
     const puppy = createPuppy3D();
+    const catModel = createPetModel(cat, 'cat');
+    const dogModel = createPetModel(puppy, 'puppy');
     cat.root.scale.setScalar(1.7);
     puppy.root.scale.setScalar(1.5);
     const examA = createExamCone3D(0x38bdf8);
@@ -515,9 +521,12 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
         // Cat motion alternates between walking, resting, and a single-paw reach.
         if (isCat) {
+          let motion = 'Idle';
+          let contact = null;
           const breath = 1 + Math.sin(t * 2.2) * 0.012;
           cat.body.scale.set(1, breath, 1);
           if (sleeping) {
+            motion = 'Sit';
             cat.root.position.lerp(new THREE.Vector3(-2.6, -0.18 + Math.sin(t * 2.0) * 0.015, 0.95), dt * 8);
             cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, 0.35, dt * 8);
             cat.body.rotation.x = THREE.MathUtils.lerp(cat.body.rotation.x, 0.14, dt * 8);
@@ -548,6 +557,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, faceDir * (traveling ? 1.34 : 0.95), dt * 12);
 
             if (isWalking && !traveling) {
+              motion = 'Walk';
               const g = Math.sin(t * 14) * 0.55;
               cat.body.rotation.x = 0.08;
               cat.frontLegL.rotation.x = g;
@@ -561,8 +571,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               cat.frontLegR.rotation.x = faceDir < 0 ? reach : -0.12;
               cat.backLegL.rotation.x = Math.sin(slide * Math.PI * 3) * 0.24;
               cat.backLegR.rotation.x = -cat.backLegL.rotation.x;
-              const paw = faceDir > 0 ? cat.frontLegL : cat.frontLegR;
-              followContact(cat, paw.userData.contact, barTops[travel.a], faceDir, currentBarW * 0.17, grip);
+              contact = { side: faceDir > 0 ? 'R' : 'L', grip, direction: faceDir };
             } else {
               cat.body.rotation.x = 0.08;
               cat.frontLegL.rotation.x = -0.65 + Math.sin(t * 5) * 0.18;
@@ -589,13 +598,21 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             cat.headGroup.rotation.z = Math.sin(t * 0.9) * 0.1;
             if (cat.ears) cat.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 3 + k) * 0.07));
           }
+          const anchor = catModel.update(dt, motion, contact);
+          if (contact) {
+            const fallback = contact.direction > 0 ? cat.frontLegL : cat.frontLegR;
+            followContact(cat, anchor ?? fallback.userData.contact, barTops[travel.a], contact.direction, currentBarW * 0.17, grip);
+          }
         }
 
         // The dog keeps its forelegs low while it pushes with its nose.
         if (isPuppy) {
+          let motion = 'Idle';
+          let contact = null;
           const breath = 1 + Math.sin(t * 2.1) * 0.013;
           puppy.body.scale.set(1, breath, 1);
           if (sleeping) {
+            motion = 'Sit';
             puppy.headGroup.position.y = 0.91;
             puppy.root.position.lerp(new THREE.Vector3(-2.6, -0.2 + Math.sin(t * 1.9) * 0.015, 0.95), dt * 8);
             puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, -0.45, dt * 8);
@@ -627,6 +644,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, faceDir * (traveling ? 1.42 : 1.02), dt * 12);
 
             if (isWalking && !traveling) {
+              motion = 'Walk';
               const g = Math.sin(t * 15) * 0.6;
               puppy.body.rotation.x = 0.05;
               puppy.frontLegL.rotation.x = g;
@@ -634,6 +652,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               puppy.frontLegR.rotation.x = -g;
               puppy.backLegL.rotation.x = -g * 0.9;
             } else if (traveling) {
+              motion = 'Walk';
+              contact = { grip, direction: faceDir };
               puppy.body.rotation.x = 0.045 + grip * 0.085;
               const gait = Math.sin(slide * Math.PI * 4) * 0.28;
               puppy.frontLegL.rotation.x = gait;
@@ -653,7 +673,6 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             puppy.headGroup.rotation.y = -faceDir * 0.22 + Math.sin(t * 2.2) * 0.1;
             puppy.headGroup.rotation.z = Math.sin(t * 1.5) * 0.06;
             puppy.tail.rotation.z = Math.sin(t * (traveling ? 7 : 3)) * 0.24;
-            if (traveling) followContact(puppy, puppy.nose, barTops[travel.a], faceDir, currentBarW * 0.12, grip);
             if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.18;
             if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * (isWalking ? 15 : 6) + k) * (isWalking ? 0.16 : 0.08)));
           } else {
@@ -672,6 +691,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 13) * 0.2;
             if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 5 + k) * 0.06));
           }
+          const anchor = dogModel.update(dt, motion, contact);
+          if (contact) followContact(puppy, anchor ?? puppy.nose, barTops[travel.a], contact.direction, currentBarW * 0.12, grip);
         }
 
         if (isExam && pA) {
@@ -702,6 +723,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', onResize);
+      catModel.dispose();
+      dogModel.dispose();
       disposeSceneObjects(scene);
       envTex.dispose();
       pmrem.dispose();

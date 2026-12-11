@@ -11,6 +11,7 @@ import {
   createBoneBadge3D,
   createWebRing3D,
 } from '../skins/actors3d.js';
+import { createPetModel } from '../skins/petModels.js';
 
 function makeBadgeSprite(text, textColor = '#f8fafc', bgColor = 'rgba(15, 23, 42, 0.78)', fontSize = 68) {
   const canvas = document.createElement('canvas');
@@ -107,6 +108,8 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
     const spider = createSpiderMan3D();
     const cat = createCat3D();
     const puppy = createPuppy3D();
+    const catModel = createPetModel(cat, 'cat');
+    const dogModel = createPetModel(puppy, 'puppy');
     const examA = createExamCone3D(0x38bdf8);
     spider.root.scale.setScalar(0.85);
     cat.root.scale.setScalar(1.25);
@@ -361,6 +364,7 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
           cat.backLegR.rotation.x = -reach * 0.5;
           cat.headGroup.rotation.x = moving ? -0.15 : 0.35 + Math.sin(t * 6) * 0.05;
           cat.tail.rotation.z = Math.sin(t * 6) * 0.35;
+          catModel.update(dt, moving ? 'Run' : 'Idle');
         } else if (sk.id === 'puppy' && actPos) {
           const arc = moving ? Math.abs(Math.sin(hp * Math.PI * 5)) * 0.085 : 0;
           const p = hopPos || actPos;
@@ -375,6 +379,7 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
           puppy.headGroup.rotation.x = moving ? 0.0 : 0.5 + Math.sin(t * 9) * 0.12;
           puppy.tail.rotation.z = Math.sin(t * 5) * 0.24;
           if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.15;
+          dogModel.update(dt, moving ? 'Trot' : 'Idle');
         } else if (sk.id === 'exam' && actPos) {
           examA.position.lerp(new THREE.Vector3(actPos.x, actPos.y + 1.1 + Math.sin(t * 4) * 0.06, actPos.z), dt * 12);
         }
@@ -398,6 +403,8 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', onResize);
+      catModel.dispose();
+      dogModel.dispose();
       envTex.dispose();
       pmrem.dispose();
       controls.dispose();
