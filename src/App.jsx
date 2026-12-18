@@ -8,6 +8,8 @@ import { readParams, syncUrl, buildShareUrl } from './engine/share.js';
 import { playStepSound } from './engine/sound.js';
 import { getAlgoMeta } from './engine/meta.js';
 import { panels } from './panels/index.js';
+import Icon from './components/Icon.jsx';
+import Library from './components/Library.jsx';
 import Stage from './components/Stage.jsx';
 import CodeView from './components/CodeView.jsx';
 import Watch from './components/Watch.jsx';
@@ -36,13 +38,13 @@ function getGroups() {
     if (!m.has(g)) m.set(g, []);
     m.get(g).push(a);
   });
-  return [...m.entries()];
+  return [...m.entries()].sort(([a], [b]) => Number(b === 'Graphs') - Number(a === 'Graphs'));
 }
 
 function initialState() {
   const p = readParams();
   const custom = new URLSearchParams(window.location.search).get('mode') === 'custom';
-  const algo = findAlgorithm(p.algo) || algorithms[0];
+  const algo = findAlgorithm(p.algo) || findAlgorithm('BFS (Breadth-First Search)') || algorithms[0];
   let text = algo.def;
   let error = null;
   if (!custom && p.input != null) {
@@ -55,7 +57,7 @@ function initialState() {
     algoName: algo.name,
     text,
     error,
-    skin: SKINS.some((s) => s.id === p.skin) ? p.skin : SKINS[0].id,
+    skin: SKINS.some((s) => s.id === p.skin) ? p.skin : 'exam',
     lang: LANGS.some((l) => l.id === p.lang) ? p.lang : 'py',
     speed: sp >= 1 && sp <= 10 ? sp : 5,
     step: custom ? 0 : Math.max(0, parseInt(p.step, 10) || 0),
@@ -65,7 +67,8 @@ function initialState() {
 function Lab() {
   const [init] = useState(initialState);
   const [algoName, setAlgoName] = useState(init.algoName);
-  const [category, setCategory] = useState('All');
+  const library = useRef(null);
+  const [wide, setWide] = useState(false);
   const [showConcept, setShowConcept] = useState(false);
   const [draft, setDraft] = useState(init.text);
   const [applied, setApplied] = useState(init.text);
@@ -81,11 +84,6 @@ function Lab() {
   const [mode, setMode] = useState(() => (new URLSearchParams(window.location.search).get('mode') === 'custom' ? 'custom' : 'library'));
 
   const allGroups = useMemo(() => getGroups(), []);
-  const visibleGroups = useMemo(
-    () => (category === 'All' ? allGroups : allGroups.filter(([g]) => g === category)),
-    [allGroups, category]
-  );
-
   const algo = findAlgorithm(algoName);
   const skin = getSkin(skinId);
   const steps = useMemo(() => runAlgo(algo, applied).steps, [algo, applied]);
@@ -133,16 +131,6 @@ function Lab() {
     setShareMsg('');
   };
 
-  const handleCategoryChange = (cat) => {
-    setCategory(cat);
-    if (cat !== 'All') {
-      const grp = allGroups.find(([g]) => g === cat);
-      if (grp && grp[1].length && !grp[1].some((a) => a.name === algoName)) {
-        changeAlgo(grp[1][0].name);
-      }
-    }
-  };
-
   const togglePlay = useCallback(() => {
     if (!playing && cur >= last) setIdx(0);
     setPlaying((p) => !p);
@@ -159,14 +147,18 @@ function Lab() {
   }, [playing, cur, last]);
 
   useEffect(() => {
+    if (mode !== 'library') return;
     const onKey = (e) => {
+      if (document.querySelector('dialog[open]')) return;
       const t = e.target;
       if (t && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(t.tagName)) return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
+        setPlaying(false);
         setIdx((i) => Math.min(i + 1, last));
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
+        setPlaying(false);
         setIdx((i) => Math.max(Math.min(i, last) - 1, 0));
       } else if (e.key === ' ') {
         e.preventDefault();
@@ -175,7 +167,7 @@ function Lab() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [last, togglePlay]);
+  }, [last, togglePlay, mode]);
 
   useEffect(() => {
     if (mode === 'library') syncUrl({ algo: algoName, input: applied, skin: skinId, lang, speed });
@@ -204,7 +196,7 @@ function Lab() {
   const activeLine = lineFor(algo, step, lang);
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-3 sm:px-6">
+    <div className="app-shell">
       <a
         href="#lab"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-sky-500 focus:px-3 focus:py-2 focus:text-slate-950"
@@ -212,212 +204,144 @@ function Lab() {
         Skip to the lab
       </a>
 
-      {/* Clean Single-Row Top Bar */}
-      <header className="workspace-header flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="bg-gradient-to-r from-sky-400 via-indigo-300 to-amber-300 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl">
-            AlgoVerse 3D
+      <header className="workspace-header">
+        <div className="shell-width navbar">
+          <h1 className="brand">
+            <svg width="35" height="36" viewBox="0 0 36 36" aria-hidden="true">
+              <path fill="#6affda" d="M18 1 34 10 18 19 2 10z" />
+              <path fill="#12b7a8" d="M2 13 16.5 21v14L2 27z" />
+              <path fill="#32eed0" d="M34 13 19.5 21v14L34 27z" />
+              <path fill="#0a1018" d="m18 7 5 3-5 3-5-3z"/>
+            </svg>
+            AlgoVerse <span>3D</span>
           </h1>
-          <span className="hidden rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-0.5 text-xs font-semibold text-indigo-200 md:inline-block">
-            {algorithms.length} Algorithms + Custom Tracer
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div role="tablist" aria-label="Workspace mode" className="flex gap-1 rounded-lg border border-slate-700 bg-slate-900 p-1">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'library'}
-              onClick={() => setMode('library')}
-              className={'rounded-md px-3 py-1 text-xs font-semibold sm:text-sm ' + (mode === 'library' ? 'bg-sky-500 text-slate-950' : 'text-slate-200 hover:bg-slate-800')}
-            >
-              Built-in Library
+          <nav aria-label="Workspace">
+            <button aria-pressed={mode === 'library'} onClick={() => mode === 'library' ? library.current.showModal() : setMode('library')}>
+              <Icon name="library" />Algorithm Library
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'custom'}
-              onClick={() => setMode('custom')}
-              className={'rounded-md px-3 py-1 text-xs font-semibold sm:text-sm ' + (mode === 'custom' ? 'bg-sky-500 text-slate-950' : 'text-slate-200 hover:bg-slate-800')}
-            >
-              Custom Code
+            <button aria-pressed={mode === 'custom'} onClick={() => { setPlaying(false); setMode('custom'); }}>
+              <Icon name="code" />Custom Code
+            </button>
+          </nav>
+          <div className="nav-tools">
+            <label className="skin-select">
+              <Icon name="user" />
+              <select aria-label="Select 3D character" value={skinId} onChange={e => setSkinId(e.target.value)}>
+                {SKINS.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <Icon name="down" size={14} />
+            </label>
+            <button className="icon-button" onClick={() => setSoundOn(v => !v)} aria-pressed={soundOn}
+              aria-label="Sound" title={soundOn ? 'Mute sound' : 'Enable sound'}>
+              <Icon name={soundOn ? 'volume' : 'mute'} size={19} />
+            </button>
+            <button className="secondary-button share" onClick={share} aria-label={shareMsg || 'Share'}>
+              <Icon name={shareMsg ? 'check' : 'share'} /><span>{shareMsg || 'Share'}</span>
             </button>
           </div>
-
-          <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300">
-            <span className="hidden sm:inline">3D Character</span>
-            <select
-              aria-label="Select 3D Character"
-              value={skinId}
-              onChange={(e) => setSkinId(e.target.value)}
-              className="rounded bg-slate-950 px-2 py-1 text-xs font-semibold text-amber-300 outline-none sm:text-sm"
-            >
-              {SKINS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <button
-            type="button"
-            onClick={() => setSoundOn((v) => !v)}
-            aria-pressed={soundOn}
-            className={
-              'rounded-lg border px-3 py-1.5 text-xs font-semibold sm:text-sm ' +
-              (soundOn ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20' : 'border-slate-700 bg-slate-900 text-slate-400 hover:bg-slate-800')
-            }
-          >
-            {soundOn ? '🔊 Sound' : '🔇 Muted'}
-          </button>
-
-          <button
-            type="button"
-            onClick={share}
-            className="rounded-lg border border-sky-500/60 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/20 sm:text-sm"
-          >
-            {shareMsg || 'Share'}
-          </button>
         </div>
       </header>
+      <div className="shell-width">
+        <CustomLab active={mode === 'custom'} skin={skin} speed={speed} onSpeed={setSpeed} soundOn={soundOn} />
+        {mode === 'library' && (
+          <main id="lab" tabIndex={-1} className="outline-none">
+            <section className="algorithm-bar">
+              <div className="algorithm-row">
+                <Library dialog={library} algo={algo} groups={allGroups} total={algorithms.length} onSelect={changeAlgo} />
+                <div className="complexity">
+                  <span><Icon name="clock" size={15} />Time <b>{meta.time}</b></span>
+                  <span><Icon name="layers" size={15} />Space <b>{meta.space}</b></span>
+                  <button className="secondary-button" onClick={() => setShowConcept(v => !v)} aria-expanded={showConcept}>
+                    <Icon name="book" />{showConcept ? 'Hide notes' : 'Study notes'}
+                  </button>
+                </div>
+              </div>
+              {showConcept && (
+                <div className="mt-3 grid gap-2 border-t border-slate-800 pt-3 text-sm sm:grid-cols-2">
+                  <p className="rounded-lg bg-slate-950/70 px-3 py-2 text-slate-200">
+                    <strong className="text-white">How it works: </strong>
+                    {algo.hint}
+                  </p>
+                  <p className="rounded-lg bg-slate-950/70 px-3 py-2 text-slate-200">
+                    <strong className="text-sky-300">Exam / Viva Concept: </strong>
+                    {meta.concept}
+                  </p>
+                </div>
+              )}
+            </section>
 
-      <CustomLab active={mode === 'custom'} skin={skin} speed={speed} onSpeed={setSpeed} soundOn={soundOn} />
-      {mode === 'library' && (
-        <main id="lab" tabIndex={-1} className="mt-4 space-y-4 outline-none">
-          {/* Spacious Top Algorithm Selector Bar */}
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5 shadow-md">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-300">
-                <span>Topic:</span>
-                <select
-                  aria-label="Filter by category"
-                  value={category}
-                  onChange={(e) => handleCategoryChange(e.target.value)}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-medium text-slate-100"
-                >
-                  <option value="All">All Categories ({algorithms.length})</option>
-                  {allGroups.map(([g, list]) => (
-                    <option key={g} value={g}>
-                      {g} ({list.length})
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <div className={wide ? 'workspace wide' : 'workspace'}>
+              <section aria-label="3D Visualisation and Controls">
+                <div className="panel simulator">
+                  <Stage
+                    prev={prev}
+                    wide={wide}
+                    onExpand={() => setWide(v => !v)}
+                    step={step}
+                    skin={skin}
+                    stepKey={algoName + ':' + applied + ':' + cur}
+                    title={algoName}
+                    isLast={cur === last}
+                    isSleeping={!playing && cur === 0}
+                    stepDuration={playing ? (1100 - speed * 100) / 1000 : undefined}
+                  />
 
-              <label className="flex min-w-[240px] flex-1 items-center gap-2 text-xs font-semibold text-slate-300">
-                <span>Algorithm:</span>
-                <select
-                  id="algo-select"
-                  value={algoName}
-                  onChange={(e) => changeAlgo(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-white"
-                >
-                  {visibleGroups.map(([g, list]) => (
-                    <optgroup key={g} label={g}>
-                      {list.map((a) => (
-                        <option key={a.name} value={a.name}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
+                  <Controls
+                    cur={cur}
+                    last={last}
+                    playing={playing}
+                    speed={speed}
+                    onPlay={togglePlay}
+                    onBack={() => { setPlaying(false); setIdx(Math.max(cur - 1, 0)); }}
+                    onNext={() => { setPlaying(false); setIdx(Math.min(cur + 1, last)); }}
+                    onReset={() => {
+                      setPlaying(false);
+                      setIdx(0);
+                    }}
+                    onScrub={(v) => {
+                      setPlaying(false);
+                      setIdx(v);
+                    }}
+                    onSpeed={setSpeed}
+                  />
+                </div>
+                <InputBar kind={algo.kind} value={draft} onChange={setDraft} onApply={apply} error={error} presets={algo.presets} />
+              </section>
 
-              <button
-                type="button"
-                onClick={() => setShowConcept((v) => !v)}
-                aria-expanded={showConcept}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-sky-300 hover:bg-slate-700"
-              >
-                {showConcept ? 'Hide Viva & Idea ▲' : 'Idea & Viva Notes ▼'}
-              </button>
+              <section aria-label="Code and Live Variable Watch" className="inspector">
+                <CodeView algo={algo} lang={lang} onLang={setLang} activeLine={activeLine} />
+                <Watch vars={step.vars} prev={prev} stepLabel={humanize(step.mark)} />
+              </section>
             </div>
 
-            {showConcept && (
-              <div className="mt-3 grid gap-2 border-t border-slate-800 pt-3 text-sm sm:grid-cols-2">
-                <p className="rounded-lg bg-slate-950/70 px-3 py-2 text-slate-200">
-                  <strong className="text-white">How it works: </strong>
-                  {algo.hint}
-                </p>
-                <p className="rounded-lg bg-slate-950/70 px-3 py-2 text-slate-200">
-                  <strong className="text-sky-300">Exam / Viva Concept: </strong>
-                  {meta.concept}
-                </p>
-              </div>
-            )}
-          </section>
+            {panels
+              .filter((p) => p.match(step, algo))
+              .map((p) => {
+                const Panel = p.Component;
+                return (
+                  <section key={p.id} aria-label={p.title}>
+                    <Panel step={step} steps={steps} cur={cur} algo={algo} skin={skin} />
+                  </section>
+                );
+              })}
 
-          {/* Main Spacious 2-Column Workspace: 3D Stage + Controls on Left, Code + Live Watch on Right */}
-          <div className="grid gap-5 lg:grid-cols-12">
-            <section aria-label="3D Visualisation and Controls" className="space-y-3.5 lg:col-span-7">
-              <Stage
-                step={step}
-                skin={skin}
-                stepKey={algoName + ':' + applied + ':' + cur}
-                title={algoName}
-                isLast={cur === last}
-                isSleeping={!playing && cur === 0}
-                stepDuration={playing ? (1100 - speed * 100) / 1000 : undefined}
-              />
-
-              <Controls
+            <section aria-label="Trace table">
+              <TraceTable
+                steps={steps}
                 cur={cur}
-                last={last}
-                playing={playing}
-                speed={speed}
-                onPlay={togglePlay}
-                onBack={() => setIdx(Math.max(cur - 1, 0))}
-                onNext={() => setIdx(Math.min(cur + 1, last))}
-                onReset={() => {
+                algo={algo}
+                lang={lang}
+                reveal={reveal}
+                onReveal={setReveal}
+                onJump={(i) => {
                   setPlaying(false);
-                  setIdx(0);
+                  setIdx(i);
                 }}
-                onScrub={(v) => {
-                  setPlaying(false);
-                  setIdx(v);
-                }}
-                onSpeed={setSpeed}
               />
-
-              <InputBar kind={algo.kind} value={draft} onChange={setDraft} onApply={apply} error={error} presets={algo.presets} />
             </section>
-
-            <section aria-label="Code and Live Variable Watch" className="space-y-4 lg:col-span-5">
-              <CodeView algo={algo} lang={lang} onLang={setLang} activeLine={activeLine} markName={step.mark} />
-              <Watch vars={step.vars} prev={prev} stepLabel={humanize(step.mark)} />
-            </section>
-          </div>
-
-          {panels
-            .filter((p) => p.match(step, algo))
-            .map((p) => {
-              const Panel = p.Component;
-              return (
-                <section key={p.id} aria-label={p.title}>
-                  <Panel step={step} steps={steps} cur={cur} algo={algo} skin={skin} />
-                </section>
-              );
-            })}
-
-          <section aria-label="Trace table">
-            <TraceTable
-              steps={steps}
-              cur={cur}
-              algo={algo}
-              lang={lang}
-              reveal={reveal}
-              onReveal={setReveal}
-              onJump={(i) => {
-                setPlaying(false);
-                setIdx(i);
-              }}
-            />
-          </section>
-        </main>
-      )}
+          </main>
+        )}
+      </div>
     </div>
   );
 }

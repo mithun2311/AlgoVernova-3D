@@ -2,6 +2,7 @@
 // Executes the shared AST and records line numbers, variables, array/graph states, and call stack
 // into the exact step format consumed by CodeView, Stage, Watch, CallStackPanel, MatrixPanel, and TraceTable.
 import { createRecorder } from '../engine/recorder.js';
+import '../engine/kinds4.js';
 import { getInputKind } from '../engine/input.js';
 import { buildGraph, adjMatrix, nodeLabels, mat } from '../engine/graphs.js';
 import { CustomCodeError } from './ast.js';
@@ -82,9 +83,10 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   }
 
   function lookupScope(name) {
-    for (let k = frameStack.length - 1; k >= 0; k--) {
-      if (frameStack[k].has(name)) return frameStack[k];
-    }
+    // A recursive call has its own locals. Only explicit arguments (including
+    // shared arrays) and globals are visible across function boundaries.
+    const local = activeScope();
+    if (local.has(name)) return local;
     if (globalScope.has(name)) return globalScope;
     return null;
   }
@@ -98,7 +100,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   }
 
   function setVar(name, val, declareLocal = false) {
-    if (declareLocal) {
+    if (declareLocal || (lang === 'py' && frameStack.length)) {
       activeScope().set(name, val);
       return;
     }
@@ -151,7 +153,11 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     }
     const vars = collectVars();
     const uniqReads = [...new Set(stepReads)];
-    const active = extra.active !== undefined ? extra.active : uniqReads;
+    const active = extra.active ?? uniqReads;
+    if (graphCtx && !active.length && mark !== 'done') {
+      const u = vars.u ?? vars.start;
+      if (Number.isInteger(u) && u >= 0 && u < graphCtx.n) active.push(u);
+    }
     const swap = extra.swap || [];
 
     let arrForStage = null;
@@ -181,7 +187,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       doneLabel: extra.doneLabel || '',
       graph: graphForStage,
       edges: extra.edges !== undefined ? extra.edges : stepEdges,
-      visited: graphCtx ? findVisitedNodes() : [],
+      visited: graphCtx && mark === 'done' ? recorder.steps.at(-1)?.visited : findVisitedNodes(),
       matrix: matrixForStage,
       stack: callStack.length > 0 ? [...callStack] : null,
       note: `Line ${line}: ${note}`,
@@ -269,10 +275,12 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         }
         if (obj === primaryArr) {
           stepReads.push(idx);
-        } else if (graphCtx && node.object.type === 'IndexExpr' && node.object.object.type === 'Ident' && node.object.object.name === 'g') {
-          const u = evalExpr(node.object.index);
-          if (Number.isInteger(u) && obj[idx]) {
+        } else if (graphCtx && obj[idx]) {
+          // Identify the row by reference. Evaluating g[i++] again would advance i twice.
+          const u = graphCtx.adj.indexOf(obj);
+          if (u >= 0) {
             stepEdges.push([u, idx]);
+            stepReads.push(u, idx);
           }
         }
         return obj[idx];
@@ -440,7 +448,9 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       if (idx < 0 || idx >= obj.length) {
         throw new CustomCodeError(line, `Array index ${idx} out of bounds (0..${obj.length - 1}).`, 'Runtime Error');
       }
-      if (obj === primaryArr) stepReads.push(idx);
+      if (obj === primaryArr || (graphCtx && (target.object.name === 'vis' || target.object.name === 'visited'))) {
+        stepReads.push(idx);
+      }
       const previous = obj[idx];
       const next = op === '=' ? val : applyCompound(line, previous, op, val);
       obj[idx] = next;

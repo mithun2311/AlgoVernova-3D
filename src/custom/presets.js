@@ -362,6 +362,119 @@ export const CUSTOM_TEMPLATES = [
     },
   },
   {
+    id: 'bfs',
+    label: 'Breadth-First Search (Queue)',
+    inputKind: 'graph',
+    defaultInput: '6 | 0-1, 0-2, 1-3, 1-4, 2-4, 3-5, 4-5 | 0',
+    code: {
+      c: `int bfs(int g[8][8], int n, int start) {
+  int vis[8] = {0};
+  int queue[8] = {0};
+  int head = 0;
+  int tail = 1;
+  queue[0] = start;
+  vis[start] = 1;
+  while (head < tail) {
+    int u = queue[head];
+    head++;
+    for (int v = 0; v < n; v++) {
+      if (g[u][v] != 0 && vis[v] == 0) {
+        vis[v] = 1;
+        queue[tail] = v;
+        tail++;
+      }
+    }
+  }
+  return tail;
+}`,
+      java: `static int bfs(int[][] g, int n, int start) {
+  int[] vis = new int[n];
+  int[] queue = new int[n];
+  int head = 0;
+  int tail = 1;
+  queue[0] = start;
+  vis[start] = 1;
+  while (head < tail) {
+    int u = queue[head];
+    head++;
+    for (int v = 0; v < n; v++) {
+      if (g[u][v] != 0 && vis[v] == 0) {
+        vis[v] = 1;
+        queue[tail] = v;
+        tail++;
+      }
+    }
+  }
+  return tail;
+}`,
+      py: `def bfs(g, n, start):
+    vis = [0] * n
+    queue = [0] * n
+    head = 0
+    tail = 1
+    queue[0] = start
+    vis[start] = 1
+    while head < tail:
+        u = queue[head]
+        head += 1
+        for v in range(n):
+            if g[u][v] != 0 and vis[v] == 0:
+                vis[v] = 1
+                queue[tail] = v
+                tail += 1
+    return tail`,
+    },
+  },
+  {
+    id: 'dfs',
+    label: 'Depth-First Search (Recursion)',
+    inputKind: 'graph',
+    defaultInput: '6 | 0-1, 0-2, 1-3, 1-4, 2-4, 3-5, 4-5 | 0',
+    code: {
+      c: `int dfs(int g[8][8], int n, int u, int vis[]) {
+  vis[u] = 1;
+  int count = 1;
+  for (int v = 0; v < n; v++) {
+    if (g[u][v] != 0 && vis[v] == 0) {
+      count += dfs(g, n, v, vis);
+    }
+  }
+  return count;
+}
+
+int traverse(int g[8][8], int n, int start) {
+  int vis[8] = {0};
+  return dfs(g, n, start, vis);
+}`,
+      java: `static int dfs(int[][] g, int n, int u, int[] vis) {
+  vis[u] = 1;
+  int count = 1;
+  for (int v = 0; v < n; v++) {
+    if (g[u][v] != 0 && vis[v] == 0) {
+      count += dfs(g, n, v, vis);
+    }
+  }
+  return count;
+}
+
+static int traverse(int[][] g, int n, int start) {
+  int[] vis = new int[n];
+  return dfs(g, n, start, vis);
+}`,
+      py: `def dfs(g, n, u, vis):
+    vis[u] = 1
+    count = 1
+    for v in range(n):
+        if g[u][v] != 0 and vis[v] == 0:
+            count += dfs(g, n, v, vis)
+    return count
+
+def traverse(g, n, start):
+    vis = [0] * n
+    return dfs(g, n, start, vis)`,
+    },
+  },
+  {
     id: 'graph',
     label: 'Graph Neighbor Scan (Graph + Matrix)',
     inputKind: 'graph',

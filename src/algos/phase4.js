@@ -51,6 +51,8 @@ const bfs = {
       '}',
     ]),
     py: L([
+      'from collections import deque',
+      '',
       'def bfs(g, s):',
       '    n = len(g)',
       '    dist = [-1] * n',
@@ -66,12 +68,12 @@ const bfs = {
     ]),
   },
   marks: {
-    init: { c: 4, java: 5, py: 4 },
-    pop: { c: 6, java: 7, py: 7 },
-    scan: { c: 8, java: 9, py: 9 },
-    visit: { c: 9, java: 10, py: 10 },
-    enqueue: { c: 10, java: 11, py: 11 },
-    done: { c: 14, java: 15, py: 12 },
+    init: { c: 4, java: 5, py: 7 },
+    pop: { c: 6, java: 7, py: 9 },
+    scan: { c: 8, java: 9, py: 11 },
+    visit: { c: 9, java: 10, py: 12 },
+    enqueue: { c: 10, java: 11, py: 13 },
+    done: { c: 14, java: 15, py: 14 },
   },
   run({ n, edges, start }) {
     const g = buildGraph(n, edges, false);
@@ -89,6 +91,7 @@ const bfs = {
         graph: g, visited: [...found], treeEdges: tree.map((e) => [...e]), labels,
         matrix: mat('BFS table', nodeLabels(n), ['dist', 'parent'], [dist.map((d) => (d < 0 ? '-' : d)), parent.map((p) => (p < 0 ? '-' : p))], { corner: 'node' }),
         ...extra,
+        vars: { ...extra.vars, order: [...found] },
       };
     };
     dist[start] = 0;

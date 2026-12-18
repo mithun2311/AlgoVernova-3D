@@ -1,22 +1,33 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LANGS } from '../engine/lines.js';
 import { ensureVisible } from '../engine/dom.js';
-import { humanize } from '../engine/format.js';
+import Icon from './Icon.jsx';
 
 const KW = new Set([
   'for', 'while', 'if', 'else', 'return', 'break', 'continue', 'int', 'void', 'boolean', 'static',
-  'def', 'not', 'in', 'range', 'and', 'or', 'len', 'new', 'public', 'class', 'long', 'char', 'double',
+  'def', 'not', 'in', 'range', 'and', 'or', 'len', 'new', 'public', 'class', 'long', 'char', 'double', 'from', 'import', 'elif', 'True', 'False', 'None',
 ]);
 
 function colorize(text) {
-  return text.split(/([A-Za-z_]+|\d+)/).map((t, i) => {
-    if (KW.has(t)) return <span key={i} className="text-sky-300">{t}</span>;
+  return text.split(/([A-Za-z_]\w*|\d+)/).map((t, i, parts) => {
+    if (KW.has(t)) return <span key={i} className="syntax-key">{t}</span>;
     if (/^\d+$/.test(t)) return <span key={i} className="text-amber-200">{t}</span>;
+    if (/^[a-zA-Z_]/.test(t) && parts[i+1]?.startsWith("(")) return <span key={i} className="syntax-fn">{t}</span>;
     return t;
   });
 }
 
-export default function CodeView({ algo, lang, onLang, activeLine, markName }) {
+export default function CodeView({ algo, lang, onLang, activeLine }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(algo.code[lang]);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      window.prompt('Copy source code', algo.code[lang]);
+    }
+  }
   const lines = algo.code[lang].split('\n');
   const boxRef = useRef(null);
   const lineRef = useRef(null);
@@ -26,34 +37,20 @@ export default function CodeView({ algo, lang, onLang, activeLine, markName }) {
   }, [activeLine, lang, algo]);
 
   return (
-    <div className="rounded-xl border border-slate-700 bg-slate-900 p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div role="tablist" aria-label="Code language" className="flex gap-1">
-          {LANGS.map((l) => (
-            <button
-              key={l.id}
-              role="tab"
-              type="button"
-              aria-selected={l.id === lang}
-              onClick={() => onLang(l.id)}
-              className={
-                'rounded-md px-3 py-1.5 text-sm font-medium ' +
-                (l.id === lang ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-slate-700')
-              }
-            >
-              {l.label}
-            </button>
-          ))}
+    <div className="panel source">
+      <div className="panel-heading">
+        <h2><Icon name="code" size={19} />Code</h2>
+        <div aria-label="Code language" role="group" className="languages">
+          {LANGS.map(l => <button key={l.id} type="button" aria-pressed={l.id === lang}
+            onClick={() => onLang(l.id)}>{l.label}</button>)}
         </div>
-        <p className="text-xs text-slate-300">
-          {activeLine ? 'Line ' + activeLine + ': ' + humanize(markName) : 'No line for this step'}
-        </p>
+        <button className="icon-button" aria-label="Copy code" title="Copy code" onClick={copy}><Icon name={copied ? 'check' : 'copy'} /></button>
       </div>
       <div
         ref={boxRef}
         tabIndex={0}
         aria-label={'Source code in ' + lang + ', current line ' + (activeLine || 'none')}
-        className="relative max-h-80 overflow-auto rounded-lg bg-slate-950 py-2 font-mono text-sm"
+        className="source-body"
       >
         {lines.map((text, i) => {
           const n = i + 1;
@@ -63,9 +60,9 @@ export default function CodeView({ algo, lang, onLang, activeLine, markName }) {
               key={n}
               ref={on ? lineRef : null}
               aria-current={on ? 'step' : undefined}
-              className={'flex border-l-4 pr-3 ' + (on ? 'border-amber-400 bg-amber-400/20' : 'border-transparent')}
+              className={'flex border-l-2 w-max min-w-full pr-3 ' + (on ? 'active-line' : 'border-transparent')}
             >
-              <span aria-hidden="true" className="w-4 select-none text-center text-amber-300">
+              <span aria-hidden="true" className="w-4 select-none text-center text-teal-300">
                 {on ? '>' : ''}
               </span>
               <span className="w-8 select-none pr-2 text-right text-slate-400">{n}</span>

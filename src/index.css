@@ -17,13 +17,7 @@
   }
 }
 
-.workspace-header {
-  padding: 0.85rem 1rem;
-  background: linear-gradient(105deg, #172436, #101827 60%, #111e2f);
-  border: 1px solid #2b3b51;
-  border-radius: 1rem;
-  box-shadow: 0 14px 36px #02061766;
-}
+
 
 .number-trace {
   display: grid;

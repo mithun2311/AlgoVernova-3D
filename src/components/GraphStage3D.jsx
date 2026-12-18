@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import GraphStage from './GraphStage.jsx';
+import { contactGlow, createFloor, disposeSceneObjects, observeViewport } from './studio.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   createSpiderMan3D,
@@ -12,6 +14,16 @@ import {
   createWebRing3D,
 } from '../skins/actors3d.js';
 import { createPetModel } from '../skins/petModels.js';
+
+function frameGraph(camera, controls) {
+  camera.position.set(0, 7.6, 8.65);
+  controls.target.set(0, 0, 0);
+  controls.update();
+}
+
+function graphFov(aspect) {
+  return THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.295, 0.54 / aspect)));
+}
 
 function makeBadgeSprite(text, textColor = '#f8fafc', bgColor = 'rgba(15, 23, 42, 0.78)', fontSize = 68) {
   const canvas = document.createElement('canvas');
@@ -29,17 +41,20 @@ function makeBadgeSprite(text, textColor = '#f8fafc', bgColor = 'rgba(15, 23, 42
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = textColor;
-  ctx.fillText(String(text), 128, 66);
+  ctx.shadowColor = '#001731';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 4;
+  ctx.fillText(String(text), 128, 66, 195);
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   return new THREE.Sprite(mat);
 }
 
-export default function GraphStage3D({ step, skin, resetNonce }) {
+export default function GraphStage3D({ step, skin, resetNonce, stepDuration, stepKey }) {
   const mountRef = useRef(null);
   const stateRef = useRef({ step, skin });
-  stateRef.current = { step, skin };
+  stateRef.current = { step, skin, stepDuration };
 
   const cameraRef = useRef(null);
   const controlsRef = useRef(null);
@@ -47,9 +62,7 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
 
   useEffect(() => {
     if (!resetNonce || !cameraRef.current || !controlsRef.current) return;
-    cameraRef.current.position.set(0, 5.2, 10.5);
-    controlsRef.current.target.set(0, 0, 0);
-    controlsRef.current.update();
+    frameGraph(cameraRef.current, controlsRef.current);
   }, [resetNonce]);
 
   useEffect(() => {
@@ -65,42 +78,49 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
     }
 
     const width = container.clientWidth || 640;
-    const height = 340;
+    const height = container.clientHeight || 340;
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    scene.environmentIntensity = 0.38;
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 100);
-    camera.position.set(0, 5.2, 10.5);
+    const room = new RoomEnvironment();
+    const environment = pmrem.fromScene(room, 0.035);
+    room.dispose();
+    scene.environment = environment.texture;
+    scene.environmentIntensity = 0.46;
+    const camera = new THREE.PerspectiveCamera(graphFov(width / height), width / height, 0.1, 100);
+
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 4;
-    controls.maxDistance = 20;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = 1.36;
+    frameGraph(camera, controls);
     controlsRef.current = controls;
 
-    scene.add(new THREE.HemisphereLight(0xe9eef7, 0x68574c, 0.85));
-    const dir = new THREE.DirectionalLight(0xffffff, 1.3);
-    dir.position.set(5, 10, 7);
+    scene.add(new THREE.HemisphereLight(0xe3efff, 0x2c4269, 0.66));
+    const dir = new THREE.DirectionalLight(0xfff6ea, 2.15);
+    dir.position.set(-4, 9, 4);
+    dir.castShadow = true;
+    dir.shadow.mapSize.set(1024, 1024);
+    dir.shadow.normalBias = 0.016;
+    Object.assign(dir.shadow.camera, { left: -7, right: 7, top: 6, bottom: -6 });
+    dir.shadow.camera.updateProjectionMatrix();
     scene.add(dir);
-    const rim = new THREE.DirectionalLight(0xc8e3ff, 0.8);
-    rim.position.set(-6, 4, -6);
+    const rim = new THREE.DirectionalLight(0x82caff, 2.8);
+    rim.position.set(3, 2, -6);
     scene.add(rim);
-
-    // Subtle 3D floor grid
-    const grid = new THREE.GridHelper(14, 14, 0x334155, 0x1e293b);
-    grid.position.y = -1.6;
-    scene.add(grid);
+    createFloor(scene);
 
     const graphGroup = new THREE.Group();
     scene.add(graphGroup);
@@ -110,7 +130,7 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
     const puppy = createPuppy3D();
     const catModel = createPetModel(cat, 'cat');
     const dogModel = createPetModel(puppy, 'puppy');
-    const examA = createExamCone3D(0x38bdf8);
+    const examA = createExamCone3D(0xffaa26);
     spider.root.scale.setScalar(0.85);
     cat.root.scale.setScalar(1.25);
     puppy.root.scale.setScalar(1.1);
@@ -127,7 +147,7 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
     let prevPos = null;
     let hop = { from: new THREE.Vector3(), to: new THREE.Vector3(), start: -9, dur: 0.8 };
     const clearMarkers = () => {
-      markers.forEach((m) => scene.remove(m));
+      markers.forEach(m => { scene.remove(m); disposeSceneObjects(m); });
       markers.clear();
     };
     const makeMarker = (id) => {
@@ -137,13 +157,18 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
       return null;
     };
 
-    let lastSig = '';
+    let lastGraph;
     let nodeMeshes = new Map();
     let edgeMeshes = [];
     let nodePositions = new Map();
 
     function buildGraph(g) {
-      while (graphGroup.children.length) graphGroup.remove(graphGroup.children[0]);
+      disposeSceneObjects(graphGroup);
+      graphGroup.clear();
+      clearMarkers();
+      prevPos = null;
+      lastActId = null;
+      hop.start = -9;
       nodeMeshes.clear();
       edgeMeshes = [];
       nodePositions.clear();
@@ -152,30 +177,44 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
       const H = g.height || 360;
       const directed = !!g.directed;
 
-      g.nodes.forEach((n, idx) => {
-        const x = ((n.x - W / 2) / W) * 10.2;
-        const z = ((n.y - H / 2) / H) * 5.6;
-        const y = Math.sin(idx * 1.1) * 0.35; // gentle 3D depth wave
+      const glowMap = contactGlow();
+      const radius = g.nodes.some(node => node.label !== undefined) ? 0.39 : 0.57;
+      const sphereGeo = new THREE.SphereGeometry(radius, 48, 32);
+      const baseGeo = new THREE.CylinderGeometry(radius * 1.12, radius * 1.21, 0.13, 64);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x304464, metalness: 0.72, roughness: 0.28 });
+      const ringGeo = new THREE.TorusGeometry(radius * 1.08, 0.022, 10, 64);
+      const glowGeo = new THREE.PlaneGeometry(radius * 5, radius * 5);
+
+      g.nodes.forEach(n => {
+        const x = ((n.x - W / 2) / W) * 11.6;
+        const z = ((n.y - H / 2) / H) * 6.7;
+        const y = radius - 0.52;
         const pos = new THREE.Vector3(x, y, z);
         nodePositions.set(n.id, pos);
-
-        const mat = new THREE.MeshStandardMaterial({
-          color: 0x334155,
-          emissive: 0x0f172a,
-          emissiveIntensity: 0.3,
-          roughness: 0.35,
-          metalness: 0.2,
+        const mat = new THREE.MeshPhysicalMaterial({
+          color: 0x0a59cf, roughness: 0.27, metalness: 0.26,
+          clearcoat: 0.82, clearcoatRoughness: 0.17,
         });
-        const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), mat);
+        const sphere = new THREE.Mesh(sphereGeo, mat);
         sphere.position.copy(pos);
-        graphGroup.add(sphere);
-
-        const lbl = makeBadgeSprite(n.label !== undefined ? n.label : n.id, '#ffffff', null, 82);
-        lbl.scale.set(0.95, 0.48, 1);
-        lbl.position.set(x, y + 0.65, z);
-        graphGroup.add(lbl);
-
-        nodeMeshes.set(n.id, { sphere, mat, pos });
+        sphere.castShadow = true;
+        const base = new THREE.Mesh(baseGeo, baseMat);
+        base.position.set(x, -0.65, z);
+        base.receiveShadow = base.castShadow = true;
+        const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ toneMapped: false }));
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(x, -0.57, z);
+        const glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({
+          map: glowMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        }));
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.set(x, -0.71, z);
+        const lbl = makeBadgeSprite(n.label ?? n.id, '#ffffff', null, 85);
+        lbl.scale.set(radius * 2.8, radius * 1.4, 1);
+        lbl.position.copy(pos);
+        lbl.renderOrder = 10;
+        graphGroup.add(sphere, base, ring, glow, lbl);
+        nodeMeshes.set(n.id, { sphere, mat, ring, glow });
       });
 
       g.edges.forEach((e) => {
@@ -185,24 +224,27 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
         const dirVec = new THREE.Vector3().subVectors(pB, pA);
         const fullLen = dirVec.length();
         const unit = dirVec.clone().normalize();
-        const start = pA.clone().addScaledVector(unit, 0.44);
-        const end = pB.clone().addScaledVector(unit, -0.44);
-        const len = Math.max(0.1, fullLen - 0.88);
-
+        // Offset reciprocal arrows to opposite sides of their shared axis.
+        const paired = directed && g.edges.some(other => other.u === e.v && other.v === e.u);
+        const offset = new THREE.Vector3(-unit.z, 0, unit.x).multiplyScalar(paired ? 0.17 : 0);
+        const start = pA.clone().addScaledVector(unit, radius * 0.94).add(offset);
+        const end = pB.clone().addScaledVector(unit, -radius * 0.94).add(offset);
+        const len = Math.max(0.01, fullLen - radius * 1.88);
         const mat = new THREE.MeshStandardMaterial({
           color: 0x64748b,
           emissive: 0x000000,
           emissiveIntensity: 0.2,
-          roughness: 0.4,
+          metalness: 0.55, roughness: 0.26,
         });
-        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, len, 10), mat);
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, len, 20), mat);
         cyl.position.copy(start).lerp(end, 0.5);
         cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), unit);
+        cyl.castShadow = true;
         graphGroup.add(cyl);
 
         let arrow = null;
         if (directed) {
-          arrow = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 12), mat);
+          arrow = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 20), mat);
           arrow.position.copy(end).addScaledVector(unit, -0.14);
           arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), unit);
           graphGroup.add(arrow);
@@ -210,8 +252,8 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
 
         if (e.w !== undefined && e.w !== null) {
           const wSprite = makeBadgeSprite(e.w, '#fde047', 'rgba(15, 23, 42, 0.88)', 64);
-          wSprite.scale.set(0.75, 0.38, 1);
-          wSprite.position.copy(pA).lerp(pB, 0.5).add(new THREE.Vector3(0, 0.32, 0));
+          wSprite.scale.set(1.06, 0.53, 1);
+          wSprite.position.copy(cyl.position).addScaledVector(offset, 1.8);
           graphGroup.add(wSprite);
         }
 
@@ -230,35 +272,36 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
 
       if (st && st.graph) {
         const g = st.graph;
-        const sig = g.nodes.map((n) => n.id).join(',') + '|' + g.edges.length + '|' + (g.directed ? 1 : 0);
-        if (sig !== lastSig) {
+        if (g !== lastGraph) {
           buildGraph(g);
-          lastSig = sig;
+          lastGraph = g;
         }
 
         const visited = new Set(st.visited || []);
         const active = new Set(st.active || []);
         const same = (e, p, dir) => (e.u === p[0] && e.v === p[1]) || (!dir && e.u === p[1] && e.v === p[0]);
 
-        nodeMeshes.forEach(({ sphere, mat }, id) => {
-          const isAct = active.has(id);
-          const isVis = visited.has(id);
-          const targetCol = isAct ? 0xf59e0b : isVis ? 0x22c55e : 0x3b4963;
-          const targetEm = isAct ? 0xd97706 : isVis ? 0x15803d : 0x0f172a;
-          mat.color.lerp(new THREE.Color(targetCol), Math.min(1, dt * 10));
-          mat.emissive.lerp(new THREE.Color(targetEm), Math.min(1, dt * 10));
-          mat.emissiveIntensity = isAct ? 0.65 : isVis ? 0.35 : 0.2;
-          const s = isAct ? 1.2 + Math.sin(t * 6) * 0.06 : 1.0;
-          sphere.scale.setScalar(s);
+        nodeMeshes.forEach(({ sphere, mat, ring, glow }, id) => {
+          const current = active.has(id);
+          const group = st.vars.color?.[id];
+          const color = current ? 0xff940b : group === 2 ? 0x8f42eb : visited.has(id) ? 0x05a972 : 0x0a59cf;
+          const light = current ? 0xffb430 : group === 2 ? 0xc78afe : visited.has(id) ? 0x31ffc0 : 0x419dff;
+          mat.color.setHex(color);
+          mat.emissive.setHex(color);
+          mat.emissiveIntensity = current ? 0.24 : 0.1;
+          ring.material.color.setHex(light);
+          glow.material.color.setHex(light);
+          glow.material.opacity = current ? 0.95 : 0.48;
+          sphere.scale.setScalar(current ? 1.06 + Math.sin(t * 4) * 0.018 : 1);
         });
 
         edgeMeshes.forEach(({ edge, cyl, mat, directed }) => {
           const hot = (st.edges || []).some((p) => same(edge, p, directed));
           const tree = (st.treeEdges || []).some((p) => same(edge, p, directed));
-          const col = hot ? 0xfbbf24 : tree ? 0x22c55e : 0x64748b;
+          const col = hot ? 0xffb123 : tree ? 0x19e9a9 : 0x81abe1;
           mat.color.lerp(new THREE.Color(col), Math.min(1, dt * 10));
-          mat.emissive.lerp(new THREE.Color(hot ? 0xd97706 : tree ? 0x15803d : 0x000000), Math.min(1, dt * 10));
-          mat.emissiveIntensity = hot ? 0.7 : tree ? 0.45 : 0.1;
+          mat.emissive.lerp(new THREE.Color(hot ? 0xd97706 : tree ? 0x12b883 : 0x2866a6), Math.min(1, dt * 10));
+          mat.emissiveIntensity = hot ? 0.7 : 0.45;
           const radiusScale = hot ? 1.7 : tree ? 1.45 : 1.0;
           cyl.scale.x = radiusScale;
           cyl.scale.z = radiusScale;
@@ -270,7 +313,7 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
         // ---- detect a move from one node to the next ----
         if (actId !== lastActId) {
           if (actPos && prevPos) {
-            hop = { from: prevPos.clone(), to: actPos.clone(), start: t, dur: sk.id === 'spider' ? 0.9 : sk.id === 'cat' ? 0.75 : 1.0 };
+            hop = { from: prevPos.clone(), to: actPos.clone(), start: t, dur: Math.min(0.75, stateRef.current.stepDuration ?? 0.6) };
           }
           if (actPos) prevPos = actPos.clone();
           lastActId = actId;
@@ -289,6 +332,7 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
         markers.forEach((m, id) => {
           if (!visited.has(id)) {
             scene.remove(m);
+            disposeSceneObjects(m);
             markers.delete(id);
           }
         });
@@ -381,7 +425,8 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
           if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.15;
           dogModel.update(dt, moving ? 'Trot' : 'Idle');
         } else if (sk.id === 'exam' && actPos) {
-          examA.position.lerp(new THREE.Vector3(actPos.x, actPos.y + 1.1 + Math.sin(t * 4) * 0.06, actPos.z), dt * 12);
+          examA.position.copy(actPos);
+          examA.position.y += 1.17 + Math.sin(t * 4) * 0.06;
         }
       }
 
@@ -391,21 +436,16 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
 
     animate();
 
-    const onResize = () => {
-      if (!container) return;
-      const w = container.clientWidth || 640;
-      camera.aspect = w / height;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, height);
-    };
-    window.addEventListener('resize', onResize);
+    const observer = observeViewport(container, camera, renderer, graphFov);
 
     return () => {
       cancelAnimationFrame(animId);
-      window.removeEventListener('resize', onResize);
+      observer.disconnect();
       catModel.dispose();
       dogModel.dispose();
-      envTex.dispose();
+      disposeSceneObjects(scene);
+      dir.shadow.dispose();
+      environment.dispose();
       pmrem.dispose();
       controls.dispose();
       renderer.dispose();
@@ -414,8 +454,8 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
 
   if (webglError) {
     return (
-      <div className="flex h-[340px] items-center justify-center rounded-lg bg-slate-950 text-sm text-slate-300">
-        WebGL 3D is unavailable in this browser environment.
+      <div className="py-12">
+        <GraphStage step={step} skin={skin} stepKey={stepKey} />
       </div>
     );
   }
@@ -423,7 +463,7 @@ export default function GraphStage3D({ step, skin, resetNonce }) {
   return (
     <div
       ref={mountRef}
-      className="h-[340px] w-full cursor-grab overflow-hidden rounded-lg bg-[radial-gradient(ellipse_at_top,_#172036_0%,_#060913_72%)] active:cursor-grabbing"
+      className="canvas-host"
       aria-label="3D Graph visualisation"
     />
   );

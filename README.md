@@ -9,13 +9,23 @@ Interactive 3D Algorithm & Custom Code Visualizer built with **React**, **Vite**
   - **Cat 3D** - orange tabby with real shell-fur, slit-pupil eyes, whiskers, tapered tail. *Paw-Bat*: pounces and swats bars past each other along the floor; they tumble and wobble. Graphs: high leaps, leaves paw prints.
   - **Dog 3D** - golden retriever with shell-fur, floppy ears, panting tongue, collar, plume tail. *Nose-Plow & Fetch*: bulldozes one bar with its snout (dust puffs) while the other bounds over it. Graphs: gallops along edges, buries bones.
   - **Exam Mode 3D**: Clean glowing 3D pointer cones for lab exams and projectors.
-- **39 Built-in College & DSA Algorithms** (C, Java, Python with line-by-line highlighting, Time/Space complexity badges, Exam/Viva concept notes, Live Variable Watch, and Dry Run Trace Table):
+- **43 Built-in College & DSA Algorithms** (C, Java, Python with line-by-line highlighting, Time/Space complexity badges, Exam/Viva concept notes, Live Variable Watch, and Dry Run Trace Table):
   - **Basics**: Bubble Sort, Swap Two Numbers (no temp), Sum of Digits & Reverse, Armstrong Number, Fast Exponentiation, Count Vowels & Consonants, Reverse Array, Palindrome Check, Max & Second Max, Prime Check, Euclidean GCD, Factorial, Fibonacci, Prefix Sum
   - **Data Structures**: Stack, Queue, Singly Linked List (3D), Binary Search Tree (3D)
   - **Arrays & Searching**: Linear Search, Binary Search, Sliding Window, Two Pointers, Kadane's Algorithm, Move Zeros, Rotate Array by K, Remove Duplicates
   - **Sorting & Divide-and-Conquer**: Bubble Sort, Selection Sort, Insertion Sort, Counting Sort, Merge Sort, Quick Sort
-  - **Graphs & DP**: BFS, DFS, Dijkstra, Bellman-Ford, Floyd-Warshall, Prim, Kruskal, 0/1 Knapsack
-- **Custom Code Tracer (C / Java / Python)**: Write or edit your own code in the browser and watch it execute step-by-step on the 3D stage with 8 starter templates.
+  - **Graphs & DP**: BFS, recursive and iterative DFS, connected components, bipartite check, topological sort (Kahn), Dijkstra, Bellman-Ford, Floyd-Warshall, Prim, Kruskal, 0/1 Knapsack
+- **Custom Code Tracer (C / Java / Python)**: Write or edit your own code in the browser and watch it execute step-by-step on the 3D stage with 12 starter templates, including editable BFS and recursive DFS in all three languages. Both traversals return the number of reachable nodes.
+
+## Exploring graphs
+
+Choose **Algorithm Library** or the algorithm name to search or filter by category. Select **Graphs** to browse the 11 graph algorithms. Use the timeline or left and right arrow keys to step through a trace. Space toggles playback when focus is outside an input or button.
+
+- For undirected traversals, enter `6 | 0-1, 0-2, 1-3, 1-4, 2-4, 3-5, 4-5 | 0`. The last number selects the starting node.
+- For topological sorting, enter `4 | 0-1, 0-2, 2-3`. Each edge goes from its first node to its second. The cycle preset shows why some inputs have no valid order.
+- The traversal examples use adjacency matrices. Complexity badges count auxiliary space separately from the input matrix. The C snippets assume a matrix bound named `N`, and Java collections come from `java.util`.
+
+Run `node --test` for the graph traversal tests.
 
 ## Local Development
 

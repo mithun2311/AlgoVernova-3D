@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createFloor, disposeSceneObjects, observeViewport } from './studio.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
@@ -18,13 +20,13 @@ const TRAVEL = { spider: 1.0, cat: 0.95, puppy: 1.05, exam: 0.65 };
 function frameStage(camera, controls, tiles, skin) {
   const pet = tiles && (skin === 'cat' || skin === 'puppy');
   const web = tiles && skin === 'spider';
-  camera.position.set(0, pet ? 2.9 : 3.7, pet ? 9.1 : 11.2);
+  camera.position.set(skin === "exam" ? 1.6 : 0, pet ? 2.9 : 4.6, pet ? 9.1 : 11.2);
   controls.target.set(0, pet ? 0.95 : web ? 2.25 : 1.9, 0);
   controls.update();
 }
 
 const COLORS = {
-  idle: { color: 0x3b4963, emissive: 0x0f172a, intensity: 0.25 },
+  idle: { color: 0x2675cf, emissive: 0x0d4990, intensity: 0.25 },
   active: { color: 0xf59e0b, emissive: 0xd97706, intensity: 0.45 },
   swap: { color: 0x38bdf8, emissive: 0x0284c7, intensity: 0.55 },
   sorted: { color: 0x22c55e, emissive: 0x15803d, intensity: 0.4 },
@@ -49,9 +51,9 @@ function makeLabelTexture(text, bgColor = 'transparent', textColor = '#ffffff', 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillText(String(text), 130, 68);
+  ctx.fillText(String(text), 130, 68, 155);
   ctx.fillStyle = textColor;
-  ctx.fillText(String(text), 128, 64);
+  ctx.fillText(String(text), 128, 64, 155);
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
   return tex;
@@ -84,7 +86,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     }
 
     const width = container.clientWidth || 640;
-    const height = 340;
+    const height = container.clientHeight || 340;
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -96,10 +98,12 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
+    const room = new RoomEnvironment();
+    const environment = pmrem.fromScene(room, 0.04);
+    room.dispose();
+    scene.environment = environment.texture;
     scene.environmentIntensity = 0.38;
-    const stageFov = (aspect) => Math.max(42, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(21)) / aspect)));
+    const stageFov = (aspect) => Math.max(35, THREE.MathUtils.radToDeg(2 * Math.atan(0.74 / aspect)));
     const camera = new THREE.PerspectiveCamera(stageFov(width / height), width / height, 0.1, 100);
     cameraRef.current = camera;
 
@@ -112,10 +116,11 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     controlsRef.current = controls;
     frameStage(camera, controls, stateRef.current.step.tiles, stateRef.current.skin.id);
 
+    createFloor(scene);
     // Studio Lighting
     scene.add(new THREE.HemisphereLight(0xe9eef7, 0x68574c, 0.68));
 
-    const keyLight = new THREE.DirectionalLight(0xfff2e4, 1.22);
+    const keyLight = new THREE.DirectionalLight(0xfff2e4, 1.85);
     keyLight.position.set(4, 9, 6);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -123,7 +128,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     keyLight.shadow.bias = -0.0002;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xc8e3ff, 0.8);
+    const rimLight = new THREE.DirectionalLight(0x85cdff, 1.55);
     rimLight.position.set(-6, 5, -5);
     scene.add(rimLight);
 
@@ -133,20 +138,25 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
     // Deeper 3D pedestal so Cat & Dog have room to stand in front and push bars with their paws!
     const platform = new THREE.Mesh(
-      new THREE.BoxGeometry(10.5, 0.45, 3.2),
+      new RoundedBoxGeometry(10.5, 0.45, 3.2, 3, 0.08),
       new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 })
     );
     platform.position.set(0, -0.225, 0.25);
+    platform.castShadow = true;
     platform.receiveShadow = true;
     scene.add(platform);
 
     const trim = new THREE.Mesh(
       new THREE.BoxGeometry(10.6, 0.04, 3.26),
-      new THREE.MeshStandardMaterial({ color: 0x3a414e, roughness: 0.83 })
+      new THREE.MeshStandardMaterial({ color: 0x273c52, roughness: 0.43, metalness: 0.35 })
     );
     trim.position.set(0, 0.0, 0.25);
     trim.receiveShadow = true;
     scene.add(trim);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(1, 0.025, 0.035),
+      new THREE.MeshBasicMaterial({ color: 0x39c6eb, toneMapped: false }));
+    strip.position.set(0, -0.085, 1.853);
+    scene.add(strip);
 
     // Subtle background spiderweb rings
     const webBgGroup = new THREE.Group();
@@ -202,20 +212,6 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     let currentBarW = 0.8;
     const barW_of = () => currentBarW;
 
-    function disposeSceneObjects(group) {
-      const resources = new Set();
-      group.traverse(({ geometry, material }) => {
-        if (geometry) resources.add(geometry);
-        for (const mat of [].concat(material || [])) {
-          resources.add(mat);
-          for (const property of Object.values(mat)) {
-            if (property?.isTexture) resources.add(property);
-          }
-        }
-      });
-      resources.forEach(resource => resource.dispose());
-    }
-
     function rebuildBars(count) {
       disposeSceneObjects(barsGroup);
       barsGroup.clear();
@@ -228,6 +224,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       const platW = Math.max(6.5, count * spacing + 1.4);
       platform.scale.x = platW / 10.5;
       trim.scale.x = platW / 10.6;
+      strip.scale.x = platW - 0.2;
 
       for (let i = 0; i < count; i++) {
         const holder = new THREE.Group();
@@ -238,17 +235,17 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           color: COLORS.idle.color,
           emissive: COLORS.idle.emissive,
           emissiveIntensity: COLORS.idle.intensity,
-          roughness: 0.35,
-          metalness: 0.15,
+          roughness: 0.22,
+          metalness: 0.32,
         });
-        const boxGeo = new THREE.BoxGeometry(barW, 1, barW);
+        const boxGeo = new RoundedBoxGeometry(barW, 1, barW, 3, 0.06);
         const mesh = new THREE.Mesh(boxGeo, meshMat);
         mesh.position.y = 0.5;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         holder.add(mesh);
 
-        const edgesGeo = new THREE.EdgesGeometry(boxGeo);
+        const edgesGeo = new THREE.EdgesGeometry(boxGeo, 12);
         const wireMat = new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0 });
         const wire = new THREE.LineSegments(edgesGeo, wireMat);
         wire.position.y = 0.5;
@@ -258,15 +255,15 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         const valTex = makeLabelTexture(0);
         const valMat = new THREE.SpriteMaterial({ map: valTex, transparent: true, depthTest: false });
         const valSprite = new THREE.Sprite(valMat);
-        valSprite.scale.set(barW * 1.15, barW * 0.58, 1);
+        valSprite.scale.set(barW * 1.62, barW * 0.81, 1);
         valSprite.position.set(0, 0.36, barW * 0.58);
         holder.add(valSprite);
 
         const idxTex = makeLabelTexture(i, 'transparent', '#94a3b8', 72);
-        const idxMat = new THREE.SpriteMaterial({ map: idxTex, transparent: true });
+        const idxMat = new THREE.SpriteMaterial({ map: idxTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
         const idxSprite = new THREE.Sprite(idxMat);
-        idxSprite.scale.set(0.6, 0.3, 1);
-        idxSprite.position.set(0, -0.22, 1.85);
+        idxSprite.scale.set(0.78, 0.39, 1);
+        idxSprite.position.set(0, -0.245, 2.08);
         holder.add(idxSprite);
 
         const cocoon = createWebCocoon3D();
@@ -710,23 +707,16 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
     animate();
 
-    const onResize = () => {
-      if (!container) return;
-      const w = container.clientWidth || 640;
-      camera.aspect = w / height;
-      camera.fov = stageFov(camera.aspect);
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, height);
-    };
-    window.addEventListener('resize', onResize);
+    const observer = observeViewport(container, camera, renderer, stageFov);
 
     return () => {
       cancelAnimationFrame(animId);
-      window.removeEventListener('resize', onResize);
+      observer.disconnect();
+      keyLight.shadow.dispose();
       catModel.dispose();
       dogModel.dispose();
       disposeSceneObjects(scene);
-      envTex.dispose();
+      environment.dispose();
       pmrem.dispose();
       controls.dispose();
       renderer.dispose();
@@ -744,7 +734,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
   return (
     <div
       ref={mountRef}
-      className="h-[340px] w-full cursor-grab overflow-hidden rounded-lg bg-[radial-gradient(ellipse_at_top,_#172036_0%,_#060913_72%)] active:cursor-grabbing"
+      className="canvas-host"
       aria-label={step.tiles
         ? '3D digit visualization: ' + Object.values(step.labels).join(' ')
         : '3D array visualization: [' + step.arr.join(', ') + ']'}

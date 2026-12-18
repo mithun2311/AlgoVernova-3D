@@ -121,7 +121,7 @@ export default function GraphStage({ step, skin, stepKey }) {
       {g.nodes.map((n) => {
         const isActive = active.has(n.id);
         const isVisited = visited.has(n.id);
-        const fill = isActive ? '#fbbf24' : isVisited ? '#15803d' : '#334155';
+        const fill = isActive ? '#fbbf24' : step.vars.color?.[n.id] === 2 ? '#9333ea' : isVisited ? '#15803d' : '#2461bc';
         const ink = isActive ? '#0f172a' : '#f8fafc';
         return (
           <g key={n.id}>

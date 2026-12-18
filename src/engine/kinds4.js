@@ -88,6 +88,25 @@ registerInputKind('graph', {
   ],
 });
 
+registerInputKind('dag', {
+  label: 'Directed graph',
+  placeholder: '5 | 0-2, 1-2, 2-3, 2-4',
+  help: 'Enter 2–8 nodes and directed edges separated by a bar. Each u-v points from u to v. All nodes are considered.',
+  parse: (text) => {
+    if (String(text).split('|').length > 2) {
+      throw new InputError('Topological sorting uses all nodes. Enter nodes | edges without a start node.');
+    }
+    if (String(text).includes(':')) throw new InputError('Use unweighted edges like 0-1 for topological sorting.');
+    return parseGraph(text, { directed: true });
+  },
+  random: () => randomGraph({ directed: true, weighted: false }).replace(/ \| 0$/, ''),
+  presets: [
+    { label: 'Dependencies', value: '6 | 0-2, 1-2, 1-3, 2-4, 3-4, 4-5' },
+    { label: 'Cycle', value: '4 | 0-1, 1-2, 2-3, 3-1' },
+    { label: 'Independent tasks', value: '6 | 0-1, 2-3, 3-4' },
+  ],
+});
+
 registerInputKind('graphW', {
   label: 'Weighted graph (undirected)',
   placeholder: '5 | 0-1:4, 0-2:1, 2-1:2, 1-3:1, 2-3:5, 3-4:3 | 0',

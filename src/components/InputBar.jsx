@@ -1,3 +1,4 @@
+import Icon from './Icon.jsx';
 import { getInputKind } from '../engine/input.js';
 
 const chip =
@@ -12,10 +13,10 @@ export default function InputBar({ kind, value, onChange, onApply, error, preset
         e.preventDefault();
         onApply(value);
       }}
-      className="rounded-xl border border-slate-700 bg-slate-900 p-3"
+      className="panel data-entry"
     >
       <label htmlFor="algo-input" className="mb-1 block text-sm font-semibold text-slate-100">
-        Input: {k.label}
+        <Icon name="input" />{k.label} input
       </label>
       <div className="flex gap-2">
         <input
@@ -30,7 +31,7 @@ export default function InputBar({ kind, value, onChange, onApply, error, preset
           aria-describedby={'input-help' + (error ? ' input-error' : '')}
           className="min-w-0 flex-1 rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 font-mono text-sm text-white placeholder:text-slate-500"
         />
-        <button type="submit" className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-sky-400">
+        <button type="submit" className="primary">
           Run
         </button>
       </div>

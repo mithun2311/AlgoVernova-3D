@@ -19,9 +19,48 @@ export function circleLayout(n, W = 640, H = 360) {
   return nodes;
 }
 
+// A level layout keeps short traversals readable. Use the ellipse for disconnected,
+// very wide or very deep graphs so that no two nodes occupy the same space.
+function graphLayout(n, edges, directed) {
+  const levels = [[0]];
+  const seen = new Set([0]);
+  for (const level of levels) {
+    const next = [];
+    for (const u of level) {
+      for (const edge of edges) {
+        const v = edge.u === u ? edge.v : !directed && edge.v === u ? edge.u : null;
+        if (v === null || seen.has(v)) continue;
+        seen.add(v);
+        next.push(v);
+      }
+    }
+    if (next.length) levels.push(next.sort((a, b) => a - b));
+  }
+  if (seen.size !== n || levels.length > 5 || levels.some(level => level.length > 3)) {
+    return circleLayout(n);
+  }
+  const nodes = levels.flatMap((level, col) => level.map((id, row) => ({
+    id,
+    x: 320 + (col / (levels.length - 1) - 0.5) * 450,
+    y: 180 + (row - (level.length - 1) / 2) * (level.length === 2 ? 194 : 122),
+  }))).sort((a, b) => a.id - b.id);
+
+  // Back edges and long same-column edges can run through an intermediate node.
+  const blocked = edges.some(({ u, v }) => {
+    const a = nodes[u], b = nodes[v];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    return nodes.some(p => {
+      if (p === a || p === b) return false;
+      const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy);
+      return t > 0 && t < 1 && Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) < 46;
+    });
+  });
+  return blocked ? circleLayout(n) : nodes;
+}
+
 export function buildGraph(n, edges, directed) {
   return {
-    nodes: circleLayout(n),
+    nodes: graphLayout(n, edges, directed),
     edges: edges.map((e) => ({ u: e.u, v: e.v, w: e.w })),
     directed: !!directed,
     width: 640,

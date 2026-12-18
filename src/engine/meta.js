@@ -155,15 +155,31 @@ export const ALGO_META = {
     space: 'O(1)',
     concept: 'Slow/fast two pointers overwrite duplicates in-place in a sorted array.',
   },
+  'Iterative DFS (Stack)': {
+    time: 'O(V²)', space: 'O(V)',
+    concept: 'The stack replaces recursive calls. Each node scans one matrix row once, and the stack holds at most V nodes.',
+  },
+  'Connected Components (BFS)': {
+    time: 'O(V²)', space: 'O(V)',
+    concept: 'Each new BFS visits one entire component. Counting the starts gives the component count, including isolated nodes.',
+  },
+  'Bipartite Check (BFS)': {
+    time: 'O(V²)', space: 'O(V)',
+    concept: 'A graph is bipartite exactly when it has no odd cycle. Alternating colours along BFS levels exposes any conflict.',
+  },
+  'Topological Sort (Kahn’s Algorithm)': {
+    time: 'O(V²)', space: 'O(V)',
+    concept: 'A directed acyclic graph always has a node of indegree zero. Several ready nodes can yield different valid orders.',
+  },
   'BFS (Breadth-First Search)': {
-    time: 'O(V + E)',
+    time: 'O(V²)',
     space: 'O(V)',
-    concept: 'Explores graph level-by-level using a FIFO queue; guarantees shortest path in unweighted graphs.',
+    concept: 'A FIFO queue gives shortest paths in unweighted graphs. Scanning matrix rows costs O(V²) in the worst case. Adjacency lists reduce this to O(V + E).',
   },
   'DFS (Depth-First Search)': {
-    time: 'O(V + E)',
+    time: 'O(V²)',
     space: 'O(V)',
-    concept: 'Explores as deep as possible along each branch using recursion/stack before backtracking.',
+    concept: 'Recursion explores each branch before backtracking. Scanning matrix rows costs O(V²) in the worst case, or O(V + E) with adjacency lists.',
   },
   'Dijkstra (shortest paths)': {
     time: 'O((V+E) log V)',
