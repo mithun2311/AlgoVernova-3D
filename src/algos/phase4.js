@@ -233,7 +233,7 @@ const dijkstra = {
   kind: 'graphW',
   group: 'Graphs',
   def: '5 | 0-1:4, 0-2:1, 2-1:2, 1-3:1, 2-3:5, 3-4:3 | 0',
-  hint: 'Repeatedly settle the unfinished node with the smallest known distance, then try to improve (relax) the distance of its neighbours. Needs non-negative weights. Numbers under the nodes are the current distances; green edges are the shortest-path tree so far.',
+  hint: 'Repeatedly settle the unfinished node with the smallest known distance, then try to improve (relax) the distance of its neighbours. Needs non-negative weights. The table shows current distances and green edges are the shortest-path tree so far.',
   code: {
     c: L([
       'void dijkstra(int g[N][N], int n, int s) {',

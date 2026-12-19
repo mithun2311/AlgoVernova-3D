@@ -13,7 +13,6 @@ import {
   createBoneBadge3D,
   createWebRing3D,
 } from '../skins/actors3d.js';
-import { createPetModel } from '../skins/petModels.js';
 
 function frameGraph(camera, controls) {
   camera.position.set(0, 7.6, 8.65);
@@ -125,16 +124,16 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     const graphGroup = new THREE.Group();
     scene.add(graphGroup);
 
-    const spider = createSpiderMan3D();
-    const cat = createCat3D();
-    const puppy = createPuppy3D();
-    const catModel = createPetModel(cat, 'cat');
-    const dogModel = createPetModel(puppy, 'puppy');
+    // Only construct an actor when the student selects it.
+    let cat, puppy, spider;
+    function attach(make, scale) {
+      const actor = make();
+      actor.root.scale.setScalar(scale);
+      scene.add(actor.root);
+      return actor;
+    }
     const examA = createExamCone3D(0xffaa26);
-    spider.root.scale.setScalar(0.85);
-    cat.root.scale.setScalar(1.25);
-    puppy.root.scale.setScalar(1.1);
-    scene.add(spider.root, cat.root, puppy.root, examA);
+    scene.add(examA);
 
     const webBeamMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.9 });
     const webBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 8), webBeamMat);
@@ -361,9 +360,12 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
           });
         }
 
-        spider.root.visible = sk.id === 'spider';
-        cat.root.visible = sk.id === 'cat' && !!actPos;
-        puppy.root.visible = sk.id === 'puppy' && !!actPos;
+        if (sk.id === 'cat') cat ??= attach(createCat3D, 1.25);
+        if (sk.id === 'puppy') puppy ??= attach(createPuppy3D, 1.1);
+        if (sk.id === 'spider') spider ??= attach(createSpiderMan3D, 0.85);
+        if (spider) spider.root.visible = sk.id === 'spider';
+        if (cat) cat.root.visible = sk.id === 'cat' && !!actPos;
+        if (puppy) puppy.root.visible = sk.id === 'puppy' && !!actPos;
         examA.visible = sk.id === 'exam' && !!actPos;
         webBeam.visible = false;
 
@@ -408,7 +410,6 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
           cat.backLegR.rotation.x = -reach * 0.5;
           cat.headGroup.rotation.x = moving ? -0.15 : 0.35 + Math.sin(t * 6) * 0.05;
           cat.tail.rotation.z = Math.sin(t * 6) * 0.35;
-          catModel.update(dt, moving ? 'Run' : 'Idle');
         } else if (sk.id === 'puppy' && actPos) {
           const arc = moving ? Math.abs(Math.sin(hp * Math.PI * 5)) * 0.085 : 0;
           const p = hopPos || actPos;
@@ -423,7 +424,6 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
           puppy.headGroup.rotation.x = moving ? 0.0 : 0.5 + Math.sin(t * 9) * 0.12;
           puppy.tail.rotation.z = Math.sin(t * 5) * 0.24;
           if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.15;
-          dogModel.update(dt, moving ? 'Trot' : 'Idle');
         } else if (sk.id === 'exam' && actPos) {
           examA.position.copy(actPos);
           examA.position.y += 1.17 + Math.sin(t * 4) * 0.06;
@@ -441,8 +441,6 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     return () => {
       cancelAnimationFrame(animId);
       observer.disconnect();
-      catModel.dispose();
-      dogModel.dispose();
       disposeSceneObjects(scene);
       dir.shadow.dispose();
       environment.dispose();

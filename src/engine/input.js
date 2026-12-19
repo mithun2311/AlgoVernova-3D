@@ -124,3 +124,22 @@ registerInputKind('arrayTarget', {
     { label: 'Missing', value: '2, 5, 9, 14, 20 | 7' },
   ],
 });
+
+registerInputKind('matrix', {
+  label: 'Matrix',
+  placeholder: '1, 2, 3; 4, 5, 6',
+  help: 'Separate rows with semicolons and numbers with commas. Use up to 8 rows and 8 columns of integers from -999 to 999.',
+  parse(text) {
+    const rows = text.split(';');
+    if (rows.length > 8) throw new InputError('Use up to eight rows.');
+    const matrix = rows.map(row => parseIntList(row, { max: 8 }));
+    if (matrix.some(row => row.length !== matrix[0].length)) throw new InputError('Each row must have the same number of columns.');
+    return { matrix };
+  },
+  random: () => Array.from({ length: 3 }, () => randomList(4, -9, 25)).join('; '),
+  presets: [
+    { label: '3 × 4', value: '1,2,3,4; 5,6,7,8; 9,10,11,12' },
+    { label: 'Square', value: '2,4,8; 3,5,7; 9,6,1' },
+    { label: 'One column', value: '5; 0; -2; 8' },
+  ],
+});

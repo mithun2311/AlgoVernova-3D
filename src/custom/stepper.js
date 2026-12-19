@@ -50,6 +50,15 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   let primaryArr = null;
   let primaryArrName = 'a';
   let graphCtx = null;
+  const grid = parsedInput.matrix;
+  let cells = [], written = null;
+  function trackCell(row, col, write = false) {
+    if (!grid) return;
+    const r = grid.indexOf(row);
+    if (r < 0) return;
+    if (write) written = [r, col];
+    else cells.push([r, col]);
+  }
 
   if (inputKind === 'array' || inputKind === 'arrayTarget') {
     primaryArr = parsedInput.arr; // same object the entry function receives, so the stage sees every swap
@@ -59,6 +68,10 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     if (inputKind === 'arrayTarget') {
       globalScope.set('target', parsedInput.target);
     }
+  } else if (grid) {
+    for (const name of ['a', 'matrix', 'mat']) globalScope.set(name, grid);
+    globalScope.set('rows', grid.length);
+    globalScope.set('cols', grid[0].length);
   } else if (inputKind === 'graph') {
     const { n, edges, start } = parsedInput;
     const graphObj = buildGraph(n, edges, false);
@@ -164,7 +177,12 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     let graphForStage = null;
     let matrixForStage = null;
 
-    if (graphCtx) {
+    if (grid) {
+      matrixForStage = mat('Matrix', nodeLabels(grid[0].length), nodeLabels(grid.length), grid, {
+        stage: true, active: written ?? cells.at(-1), sources: written ? cells : cells.slice(0,-1),
+        action: written ? 'Write' : cells.length ? 'Read' : '',
+      });
+    } else if (graphCtx) {
       graphForStage = graphCtx.graph;
       const labels = nodeLabels(graphCtx.n);
       matrixForStage = mat('Adjacency matrix g', labels, labels, graphCtx.adj, { corner: 'u \\ v' });
@@ -202,6 +220,8 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   }
 
   function resetStepTrackers() {
+    cells = [];
+    written = null;
     stepReads = [];
     stepEdges = [];
     arithmetic = [];
@@ -266,7 +286,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         if (typeof idx !== 'number' || !Number.isInteger(idx)) {
           throw new CustomCodeError(node.line, `Array index must be an integer, got ${fmtShort(idx)}.`, 'Runtime Error');
         }
-        if (idx < 0 || idx >= obj.length) {
+        if (!Number.isInteger(idx) || idx < 0 || idx >= obj.length) {
           throw new CustomCodeError(
             node.line,
             `Array index out of bounds: tried index ${idx}, valid indices are 0 to ${obj.length - 1}.`,
@@ -283,6 +303,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
             stepReads.push(u, idx);
           }
         }
+        trackCell(obj, idx);
         return obj[idx];
       }
 
@@ -305,12 +326,13 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         if (node.argument.type === 'IndexExpr') {
           const obj = evalExpr(node.argument.object);
           const idx = evalExpr(node.argument.index);
-          if (!Array.isArray(obj) || idx < 0 || idx >= obj.length) {
+          if (!Array.isArray(obj) || obj === grid || !Number.isInteger(idx) || idx < 0 || idx >= obj.length) {
             throw new CustomCodeError(node.line, `Array index ${idx} out of bounds.`, 'Runtime Error');
           }
           if (obj === primaryArr) stepReads.push(idx);
           const oldVal = obj[idx];
           obj[idx] = oldVal + delta;
+          trackCell(obj, idx, true);
           return node.prefix ? obj[idx] : oldVal;
         }
         throw new CustomCodeError(node.line, 'Invalid target for ++ / --.', 'Syntax Error');
@@ -409,7 +431,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     });
 
     const frameLabel = `${fn.name}(${labelArgs.join(', ')})`;
-    const callerTrackers = { stepReads, stepEdges, arithmetic };
+    const callerTrackers = { stepReads, stepEdges, arithmetic, cells, written };
     callStack.push(frameLabel);
     frameStack.push(local);
 
@@ -428,7 +450,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     } finally {
       frameStack.pop();
       callStack.pop();
-      ({ stepReads, stepEdges, arithmetic } = callerTrackers);
+      ({ stepReads, stepEdges, arithmetic, cells, written } = callerTrackers);
     }
     return retVal;
   }
@@ -451,6 +473,10 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       if (obj === primaryArr || (graphCtx && (target.object.name === 'vis' || target.object.name === 'visited'))) {
         stepReads.push(idx);
       }
+      if (grid && (obj === grid || (grid.includes(obj) && Array.isArray(val)))) {
+        throw new CustomCodeError(line, 'Assign one matrix cell at a time.', 'Runtime Error');
+      }
+      trackCell(obj, idx, true);
       const previous = obj[idx];
       const next = op === '=' ? val : applyCompound(line, previous, op, val);
       obj[idx] = next;
@@ -473,7 +499,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
           pendingTemp = null;
         }
       }
-      const arrLabel = target.object.type === 'Ident' ? target.object.name : 'arr';
+      const arrLabel = grid?.includes(obj) ? 'matrix[' + grid.indexOf(obj) + ']' : target.object.type === 'Ident' ? target.object.name : 'arr';
       return { desc: `${arrLabel}[${idx}] = ${fmtShort(next)}`, swapIndices };
     }
     throw new CustomCodeError(line, 'Invalid assignment target.', 'Syntax Error');
@@ -527,7 +553,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
             arrVal = [];
           }
           setVar(stmt.name, arrVal, true);
-          if (!primaryArr && !graphCtx && arrVal.length > 0) {
+          if (!primaryArr && !graphCtx && !grid && arrVal.length > 0) {
             primaryArr = arrVal;
             primaryArrName = stmt.name;
           }
@@ -790,6 +816,13 @@ function bindEntryArgs(fn, parsedInput, inputKind, graphCtx, lang) {
   return fn.params.map((p, idx) => {
     const lower = p.name.toLowerCase();
     const positional = lang === 'py' && idx === 0 && !SCALAR_PARAM_NAMES.has(lower);
+    if (inputKind === 'matrix') {
+      const grid = parsedInput.matrix;
+      if (p.is2D || idx === 0 || ['a','mat','matrix'].includes(lower)) return grid;
+      if (['cols','columns','c','width'].includes(lower)) return grid[0].length;
+      if (['rows','r','height'].includes(lower)) return grid.length;
+      return idx === 1 ? grid.length : grid[0].length;
+    }
     if (inputKind === 'graph' && graphCtx) {
       if (p.is2D || lower === 'g' || lower === 'graph' || lower === 'adj' || positional) return graphCtx.adj;
       if (lower === 'n' || lower === 'nodes' || lower === 'v') return graphCtx.n;

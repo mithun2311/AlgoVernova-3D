@@ -22,7 +22,7 @@ export const SKINS = [
     emoji: '\u{1F436}',
     partner: '\u{1F9B4}',
     silk: false,
-    blurb: 'Nose-Plow & Fetch: a golden retriever bulldozes one bar along the floor with its snout (dust flies!) while the other bounds over it. On graphs he gallops along edges and buries a bone on each visited node.',
+    blurb: 'Nose-Plow & Fetch: a beagle bulldozes one bar along the floor with its snout (dust flies!) while the other bounds over it. On graphs he gallops along edges and buries a bone on each visited node.',
   },
   {
     id: 'exam',
@@ -35,4 +35,4 @@ export const SKINS = [
   },
 ];
 
-export const getSkin = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
+export const getSkin = (id) => SKINS.find((s) => s.id === id) || SKINS.find(s => s.id === 'exam');

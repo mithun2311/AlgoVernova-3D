@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
-import ArrayStage3D from './ArrayStage3D.jsx';
-import GraphStage3D from './GraphStage3D.jsx';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import NumberTrace from './NumberTrace.jsx';
 import { digitStage } from '../custom/digitStage.js';
+import GridStage from './GridStage.jsx';
 import Icon from './Icon.jsx';
+
+const ArrayStage3D = lazy(() => import('./ArrayStage3D.jsx'));
+const GraphStage3D = lazy(() => import('./GraphStage3D.jsx'));
 
 function formatOpLabel(step, isLast, title) {
   if (!step) return '';
@@ -34,7 +36,7 @@ export default function Stage({ step, prev, skin, stepKey, title, isLast, isSlee
       )}
 
       {/* 3D WebGL Viewport */}
-      <div className="relative viewport">
+      {step.matrix?.stage ? <GridStage step={step} wide={wide} onExpand={onExpand} /> : <div className="relative viewport">
         <div className="view-toolbar">
           <div className="view-label"><Icon name="cube" size={18} />3D View</div>
           <div className="flex gap-1">
@@ -44,6 +46,7 @@ export default function Stage({ step, prev, skin, stepKey, title, isLast, isSlee
               aria-label={wide ? 'Restore layout' : 'Expand view'} onClick={onExpand}><Icon name={wide ? 'shrink' : 'expand'} /></button>}
           </div>
         </div>
+        <Suspense fallback={<div className="canvas-host grid place-items-center" role="status">Loading 3D view…</div>}>
         {step.graph ? (
           <GraphStage3D stepDuration={stepDuration} step={step} skin={skin} stepKey={stepKey} resetNonce={resetNonce} />
         ) : arrayStep.arr ? (
@@ -54,24 +57,26 @@ export default function Stage({ step, prev, skin, stepKey, title, isLast, isSlee
           </div>
         )}
 
+        </Suspense>
         <div className="view-footer">
           {step.graph && <div className="legend">
             {step.vars?.color ? <><span>Unassigned</span><span className="green">Group 1</span><span className="purple">Group 2</span></>
               : <><span>Unvisited</span><span className="green">Visited</span></>}
             <span className="gold">Active</span>
           </div>}
-          {(skin.id === 'cat' || skin.id === 'puppy') &&
-            <a href={import.meta.env.BASE_URL + 'actors/credits.html'}>Model credits</a>}
           {!opBadge && <span className="hint"><Icon name="orbit" size={16} />Drag to orbit · Scroll to zoom</span>}
         </div>
         {opBadge && (
-          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-amber-400/40 bg-slate-950/85 px-4 py-1 font-mono text-sm font-bold tracking-wide text-amber-300 shadow-lg backdrop-blur">
+          <div className="pointer-events-none absolute z-10 bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-amber-400/40 bg-slate-950/85 px-4 py-1 font-mono text-sm font-bold tracking-wide text-amber-300 shadow-lg backdrop-blur">
             {opBadge}
           </div>
         )}
-      </div>
+      </div>}
       {digitStep && <NumberTrace step={step} prev={prev} />}
 
+      {step.graph && step.matrix?.title === 'Route distances' && (
+        <div className="costs">Cost {step.graph.nodes.map(({ id }) => <span key={id} className={step.active.includes(id)?'axis':''}>{id} → <b>{step.labels[id]}</b></span>)}</div>
+      )}
       <div className="explanation">
         <Icon name="info" size={18} />
         <p role="status" aria-live="polite">{step.note}</p>

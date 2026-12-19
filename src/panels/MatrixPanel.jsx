@@ -69,6 +69,6 @@ function MatrixView({ step }) {
 export default {
   id: 'matrix',
   title: 'Table view',
-  match: (step) => !!step.matrix,
+  match: (step) => !!step.matrix && !step.matrix.stage,
   Component: MatrixView,
 };

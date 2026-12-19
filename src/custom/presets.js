@@ -1,5 +1,7 @@
 // Built-in starter templates for Custom Code mode across C, Java, and Python.
 
+import matrices from '../algos/phase9_matrices.js';
+
 export const CUSTOM_TEMPLATES = [
   {
     id: 'reverse-number',
@@ -521,6 +523,9 @@ def traverse(g, n, start):
       ].join('\n'),
     },
   },
+  ...matrices.map(a => ({
+    id: a.id, label: a.name, inputKind: a.kind, defaultInput: a.def, code: a.code,
+  })),
 ];
 
 export const CUSTOM_INPUT_KINDS = [
@@ -528,4 +533,5 @@ export const CUSTOM_INPUT_KINDS = [
   { id: 'arrayTarget', label: 'Array + Target' },
   { id: 'number', label: 'Single Number' },
   { id: 'graph', label: 'Graph' },
+  { id: 'matrix', label: 'Matrix' },
 ];

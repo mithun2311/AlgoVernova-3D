@@ -57,7 +57,7 @@ function initialState() {
     algoName: algo.name,
     text,
     error,
-    skin: SKINS.some((s) => s.id === p.skin) ? p.skin : 'exam',
+    skin: getSkin(p.skin).id,
     lang: LANGS.some((l) => l.id === p.lang) ? p.lang : 'py',
     speed: sp >= 1 && sp <= 10 ? sp : 5,
     step: custom ? 0 : Math.max(0, parseInt(p.step, 10) || 0),
@@ -68,6 +68,12 @@ function Lab() {
   const [init] = useState(initialState);
   const [algoName, setAlgoName] = useState(init.algoName);
   const library = useRef(null);
+  const [topic, setTopic] = useState('All');
+  function browse(group = 'All') {
+    setPlaying(false);
+    setTopic(group);
+    library.current.showModal();
+  }
   const [wide, setWide] = useState(false);
   const [showConcept, setShowConcept] = useState(false);
   const [draft, setDraft] = useState(init.text);
@@ -91,7 +97,7 @@ function Lab() {
   const cur = Math.min(idx, last);
   const step = steps[cur];
   const prev = cur > 0 ? steps[cur - 1] : null;
-  const meta = getAlgoMeta(algoName);
+  const meta = algo.meta ?? getAlgoMeta(algoName);
 
   const prevStepRef = useRef({ cur, algoName, mode });
   useEffect(() => {
@@ -216,7 +222,7 @@ function Lab() {
             AlgoVerse <span>3D</span>
           </h1>
           <nav aria-label="Workspace">
-            <button aria-pressed={mode === 'library'} onClick={() => mode === 'library' ? library.current.showModal() : setMode('library')}>
+            <button aria-pressed={mode === 'library'} onClick={() => mode === 'library' ? browse() : setMode('library')}>
               <Icon name="library" />Algorithm Library
             </button>
             <button aria-pressed={mode === 'custom'} onClick={() => { setPlaying(false); setMode('custom'); }}>
@@ -244,10 +250,23 @@ function Lab() {
       <div className="shell-width">
         <CustomLab active={mode === 'custom'} skin={skin} speed={speed} onSpeed={setSpeed} soundOn={soundOn} />
         {mode === 'library' && (
-          <main id="lab" tabIndex={-1} className="outline-none">
+          <main id="lab" tabIndex={-1} className="library-layout outline-none">
+            <aside className="topics" aria-label="Algorithm topics">
+              <button className="browse-all" onClick={() => browse()}><Icon name="search" />Browse all <small>{algorithms.length}</small></button>
+              <h2>Topics</h2>
+              {allGroups.map(([group,list]) => (
+                <button key={group} onClick={() => browse(group)} aria-current={group === algo.group} title={group}>
+                  <Icon name={({ Graphs:'graph', Trees:'tree', Matrices:'grid', Sorting:'bars', Basics:'code', 'Dynamic programming':'layers', 'Arrays and searching':'search', 'Divide and conquer':'branch' })[group] || 'cube'} />
+                  {({'Dynamic programming':'Dynamic prog.', 'Arrays and searching':'Arrays & search', 'Divide and conquer':'Divide & conquer'})[group] || group}
+                  <small>{list.length}</small>
+                </button>
+              ))}
+              <div className="key-tips"><h2>Shortcuts</h2><p>Play / pause <kbd>Space</kbd></p><p>Step <kbd>←</kbd><kbd>→</kbd></p></div>
+            </aside>
+            <div className="lesson">
             <section className="algorithm-bar">
               <div className="algorithm-row">
-                <Library dialog={library} algo={algo} groups={allGroups} total={algorithms.length} onSelect={changeAlgo} />
+                <Library dialog={library} category={topic} setCategory={setTopic} browse={browse} algo={algo} groups={allGroups} total={algorithms.length} onSelect={changeAlgo} />
                 <div className="complexity">
                   <span><Icon name="clock" size={15} />Time <b>{meta.time}</b></span>
                   <span><Icon name="layers" size={15} />Space <b>{meta.space}</b></span>
@@ -271,7 +290,7 @@ function Lab() {
             </section>
 
             <div className={wide ? 'workspace wide' : 'workspace'}>
-              <section aria-label="3D Visualisation and Controls">
+              <section aria-label="Visualisation and controls">
                 <div className="panel simulator">
                   <Stage
                     prev={prev}
@@ -339,6 +358,7 @@ function Lab() {
                 }}
               />
             </section>
+            </div>
           </main>
         )}
       </div>

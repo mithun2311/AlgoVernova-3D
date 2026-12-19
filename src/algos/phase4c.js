@@ -181,7 +181,7 @@ const knapsack = {
     const dp = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: cap + 1 }, (_, w) => (i === 0 || w === 0 ? 0 : null)));
     const cols = Array.from({ length: cap + 1 }, (_, w) => String(w));
     const rowNames = ['i = 0 (no items)', ...wt.map((x, i) => 'i = ' + (i + 1) + ' (w' + x + ', v' + val[i] + ')')];
-    const M = (extra) => mat('DP table dp[i][w] (rows: items considered, columns: capacity)', cols, rowNames, dp.map((row) => row.map((c) => (c === null ? '' : c))), { corner: 'items \\ cap', ...extra });
+    const M = (extra) => mat('0/1 Knapsack', cols, rowNames, dp.map((row) => row.map((c) => (c === null ? '' : c))), { corner: 'items \\ cap', stage: true, weights: wt, values: val, ...extra });
     const rowArr = (i) => dp[i].map((c) => (c === null ? 0 : c));
     const r = createRecorder();
     r.push('base', { arr: rowArr(0), matrix: M(), vars: { n, W: cap }, active: [], note: 'Row 0 (no items) and column 0 (no capacity) are all 0: nothing can be carried.' });
@@ -227,8 +227,8 @@ const knapsack = {
     }
     chosen.reverse();
     r.push('done', {
-      arr: rowArr(n), matrix: M({ sources: path }), vars: { best: dp[n][cap], items: chosen.join(', ') || 'none' }, active: [],
-      note: 'Best value = ' + dp[n][cap] + (chosen.length ? ' by taking item' + (chosen.length > 1 ? 's ' : ' ') + chosen.map((i) => i + ' (weight ' + wt[i - 1] + ', value ' + val[i - 1] + ')').join(', ') : ' (no item fits)') + '. The dashed path in the table is the trace-back.',
+      arr: rowArr(n), matrix: M({ active: [n,cap], sources: path, chosen }), vars: { best: dp[n][cap], items: chosen.join(', ') || 'none' }, active: [],
+      note: 'Best value = ' + dp[n][cap] + (chosen.length ? ' by taking item' + (chosen.length > 1 ? 's ' : ' ') + chosen.map((i) => i + ' (weight ' + wt[i - 1] + ', value ' + val[i - 1] + ')').join(', ') : ' (empty selection)') + '. The highlighted path traces the selection.',
     });
     return r.steps;
   },

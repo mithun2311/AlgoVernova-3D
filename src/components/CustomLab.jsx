@@ -120,6 +120,13 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
   };
 
   const handleInputKindChange = (newKind) => {
+    if (newKind === inputKind) return;
+    // Switch incompatible stock examples together with their input. Preserve typed code.
+    const starter = CUSTOM_TEMPLATES.find(t => t.inputKind === newKind);
+    if (templateId && starter) {
+      handleTemplateChange(starter.id);
+      return;
+    }
     setInputKind(newKind);
     const k = getInputKind(newKind);
     const defVal = k.presets && k.presets[0] ? k.presets[0].value : k.placeholder;
@@ -338,7 +345,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
             <label htmlFor="custom-input" className="text-sm font-semibold text-slate-100">
               Test Input: {kindObj.label}
             </label>
-            <div role="radiogroup" aria-label="Test input type" className="flex gap-1">
+            <div role="radiogroup" aria-label="Test input type" className="flex flex-wrap gap-1">
               {CUSTOM_INPUT_KINDS.map((k) => (
                 <button
                   key={k.id}

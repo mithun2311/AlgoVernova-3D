@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import Icon from './Icon.jsx';
 
-export default function Library({ dialog, algo, groups, onSelect, total }) {
+export default function Library({ dialog, category, setCategory, browse, algo, groups, onSelect, total }) {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('All');
+
   const matches = groups.filter(([g]) => category === 'All' || category === g)
     .map(([g, list]) => [g, list.filter(a => (g + ' ' + a.name).toLowerCase().includes(query.trim().toLowerCase()))])
     .filter(([, list]) => list.length);
@@ -13,14 +13,14 @@ export default function Library({ dialog, algo, groups, onSelect, total }) {
   }
   return (
     <>
-      <button className="algorithm-title" onClick={() => dialog.current.showModal()} aria-haspopup="dialog" title="Choose algorithm">
+      <button className="algorithm-title" onClick={() => browse()} aria-haspopup="dialog" title="Choose algorithm">
         <span className="topic"><Icon name={algo.group === 'Graphs' ? 'graph' : 'layers'} />{algo.group || 'Algorithms'}</span>
         <span>{algo.name}</span>
         <Icon name="down" size={21} />
       </button>
       <dialog className="picker" ref={dialog} aria-label="Choose an algorithm"
         onClick={e => { if (e.target === dialog.current) dialog.current.close(); }}
-        onClose={() => { setQuery(''); setCategory('All'); }}>
+        onClose={() => { dialog.current.querySelector(".picker-list").scrollTop = 0; setQuery(''); setCategory('All'); }}>
         <div>
           <div className="picker-search">
             <Icon name="search" />

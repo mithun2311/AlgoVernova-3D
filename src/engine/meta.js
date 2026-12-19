@@ -182,9 +182,9 @@ export const ALGO_META = {
     concept: 'Recursion explores each branch before backtracking. Scanning matrix rows costs O(V²) in the worst case, or O(V + E) with adjacency lists.',
   },
   'Dijkstra (shortest paths)': {
-    time: 'O((V+E) log V)',
+    time: 'O(V²)',
     space: 'O(V)',
-    concept: 'Greedy shortest-path algorithm for non-negative edge weights using priority relaxation.',
+    concept: 'Greedy shortest-path algorithm for non-negative edge weights using a linear scan and adjacency matrix.',
   },
   'Bellman-Ford': {
     time: 'O(V · E)',

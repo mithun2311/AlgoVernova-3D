@@ -1,4 +1,8 @@
 const paths = {
+  tree: 'M9 2h6v6H9zM12 8v4H5v4m7-4h7v4M2 16h6v6H2zm14 0h6v6h-6z',
+  bars: 'M4 20V12m5 8V4m6 16V9m5 11V6',
+  grid: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
+  branch: 'M12 3v5l-8 8m8-8 8 8M4 11v5h5m6 0h5v-5',
   library: 'M4 4v16M8 4v16M12 4v16M16 5l4 14',
   code: 'm7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
   user: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
