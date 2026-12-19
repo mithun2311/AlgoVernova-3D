@@ -132,3 +132,29 @@ body.bg-slate-950 {
 #lab.grid :is(section > div,form).bg-slate-900 { background: var(--panel); border-color: var(--edge); }
 #lab.grid [role=radio][aria-checked=true] { background: var(--mint); color: #0c1833; }
 #lab.grid [role=radio] { white-space: nowrap; }
+
+body.bg-slate-950 {
+  background:
+    radial-gradient(ellipse at 76% 12%, #624cbb4a, transparent 46%),
+    radial-gradient(ellipse at 95% 54%, #147e8e38, transparent 51%),
+    linear-gradient(138deg, #16142a, #0b1020 58%, #161530);
+  background-attachment: fixed;
+}
+.app-shell {
+  min-height: 100vh;
+  background-image: radial-gradient(circle, #c2c6fa30 0.7px, transparent 1px);
+  background-size: 24px 24px;
+}
+.workspace-header { background: #101327f2; }
+.topics { background: linear-gradient(90deg, #101426b3, #10142650); }
+.library-layout.topics-hidden { grid-template-columns: minmax(0, 1fr); }
+.topics[hidden] { display: none; }
+.algorithm-row .complexity { margin-left: auto; }
+.topic-toggle { color: #e4defe; }
+.topic-toggle svg { color: #c7b2ff; }
+.lesson .workspace:not(.wide) .source-body { max-height: var(--view-height); }
+.library-layout.topics-hidden { --view-height: clamp(340px, 49vh, 550px); }
+@media (max-width: 880px) {
+  .library-layout.topics-hidden { --view-height: clamp(270px, 68vw, 410px); }
+  .algorithm-row .complexity { margin-left: 0; }
+}

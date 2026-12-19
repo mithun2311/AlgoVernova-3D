@@ -1,3 +1,4 @@
+import { PLAYBACK_RATES } from '../engine/playback.js';
 import Icon from './Icon.jsx';
 
 export default function Controls({ cur, last, playing, speed, onPlay, onBack, onNext, onReset, onScrub, onSpeed }) {
@@ -26,7 +27,7 @@ export default function Controls({ cur, last, playing, speed, onPlay, onBack, on
         </div>
         <label className="speed">Speed
           <select aria-label="Playback speed" value={speed} onChange={e => onSpeed(Number(e.target.value))}>
-            {Array.from({ length: 10 }, (_, i) => <option key={i} value={i + 1}>{+(600 / (1000 - i * 100)).toFixed(2)}×</option>)}
+            {PLAYBACK_RATES.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
           </select>
         </label>
       </div>

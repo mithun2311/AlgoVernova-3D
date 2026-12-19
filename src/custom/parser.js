@@ -7,11 +7,10 @@ const C_TYPES = new Set(['int', 'long', 'short', 'byte', 'boolean', 'bool', 'voi
 const C_MODIFIERS = new Set(['public', 'private', 'protected', 'static', 'final', 'const']);
 const C_CONTROL = new Set(['if', 'else', 'while', 'for', 'return', 'break', 'continue']);
 
-const PY_BUILTINS = new Set(['len', 'min', 'max', 'abs', 'int', 'bool']);
-const C_BUILTINS = new Set(['min', 'max', 'abs', 'Math.min', 'Math.max', 'Math.abs']);
+const PY_BUILTINS = new Set(['len', 'min', 'max', 'abs', 'int', 'bool', 'print']);
+const C_BUILTINS = new Set(['min', 'max', 'abs', 'Math.min', 'Math.max', 'Math.abs', 'printf', 'System.out.print', 'System.out.println']);
 
 const UNSUPPORTED_CALLS = new Map([
-  ['printf', 'Library I/O call "printf" is not supported. Variables and arrays are tracked automatically in the Watch and Trace Table.'],
   ['scanf', 'Library I/O call "scanf" is not supported. Provide inputs using the Test Input box instead.'],
   ['fprintf', 'File I/O call "fprintf" is not supported.'],
   ['sprintf', 'String formatting call "sprintf" is not supported.'],
@@ -26,8 +25,6 @@ const UNSUPPORTED_CALLS = new Map([
   ['strlen', 'String library call "strlen" is not supported.'],
   ['strcpy', 'String library call "strcpy" is not supported.'],
   ['strcmp', 'String library call "strcmp" is not supported.'],
-  ['System.out.println', 'Console output "System.out.println" is not supported. Variables are recorded automatically at each step.'],
-  ['System.out.print', 'Console output "System.out.print" is not supported. Variables are recorded automatically at each step.'],
   ['System.err.println', 'Console output "System.err.println" is not supported.'],
   ['Arrays.sort', 'Library call "Arrays.sort" is not supported. Write the sorting algorithm directly so it can be traced.'],
   ['Arrays.fill', 'Library call "Arrays.fill" is not supported. Use a loop to fill an array.'],
@@ -35,7 +32,6 @@ const UNSUPPORTED_CALLS = new Map([
   ['Collections.sort', 'Library call "Collections.sort" is not supported.'],
   ['Math.sqrt', 'Floating-point call "Math.sqrt" is not supported. Use integer condition i * i <= n instead.'],
   ['Math.pow', 'Floating-point call "Math.pow" is not supported. Multiply explicitly or use a loop.'],
-  ['print', 'Console output "print()" is not supported. Variables and lists are tracked automatically at each step.'],
   ['input', 'Console input "input()" is not supported. Use the Test Input field instead.'],
   ['sorted', 'Built-in "sorted()" is not supported. Write the sorting logic directly to trace it.'],
   ['reversed', 'Built-in "reversed()" is not supported. Use indices or a loop instead.'],
@@ -64,8 +60,10 @@ export function parseCustomCode(source, lang) {
   if (!String(source || '').trim()) {
     throw new CustomCodeError(1, 'The code editor is empty. Enter a function or select a starter template.', 'Syntax Error');
   }
-  const tokens = tokenize(source, lang);
-  const program = lang === 'py' ? parsePython(tokens) : parseCStyle(tokens);
+  // stdio.h only declares the supported output function. Keep source line numbers.
+  const code = lang === 'c' ? source.replace(/^[ \t]*#[ \t]*include[ \t]*<stdio\.h>[ \t]*$/gm, '') : source;
+  const tokens = tokenize(code, lang);
+  const program = lang === 'py' ? parsePython(tokens) : parseCStyle(tokens, lang);
   validateCalls(program, lang);
   return program;
 }
@@ -112,7 +110,7 @@ function validateCalls(program, lang) {
 // ============================================================================
 // C / Java Parser
 // ============================================================================
-function parseCStyle(tokens) {
+function parseCStyle(tokens, lang) {
   let pos = 0;
   const peek = (off = 0) => tokens[Math.min(pos + off, tokens.length - 1)];
   const at = (type, value) => {
@@ -168,7 +166,17 @@ function parseCStyle(tokens) {
 
   function parseTopLevel() {
     const body = [];
-    while (!at('EOF')) {
+    let wrapped = false;
+    if (lang === 'java') {
+      const saved = pos;
+      skipModifiers();
+      if (match('IDENT', 'class')) {
+        eat('IDENT', undefined, 'Expected a class name.');
+        eat('PUNC', '{', 'Expected "{" after the class name.');
+        wrapped = true;
+      } else pos = saved;
+    }
+    while (!at('EOF') && !(wrapped && at('PUNC', '}'))) {
       if (match('PUNC', ';')) continue;
       if (looksLikeDecl(0)) {
         const saved = pos;
@@ -192,13 +200,22 @@ function parseCStyle(tokens) {
         body.push(parseStmt());
       }
     }
+    if (wrapped) {
+      eat('PUNC', '}', 'Expected "}" after the class body.');
+      eat('EOF', undefined, 'Only one Java class wrapper is supported.');
+    }
     return AST.program(body);
   }
 
   function parseFuncDecl(spec, nameTok) {
     eat('PUNC', '(');
     const params = [];
-    if (!at('PUNC', ')')) {
+    if (lang === 'c' && at('IDENT', 'void') && peek(1).value === ')') pos++;
+    else if (lang === 'java' && nameTok.value === 'main' && match('IDENT', 'String')) {
+      eat('PUNC', '['); eat('PUNC', ']');
+      const name = eat('IDENT').value;
+      params.push({ name, commandLineArgs: true });
+    } else if (!at('PUNC', ')')) {
       do {
         const pSpec = parseTypeSpec();
         if (pSpec.baseType === 'void') {
@@ -242,6 +259,7 @@ function parseCStyle(tokens) {
       const nameTok = eat('IDENT', undefined, 'Expected variable name.');
       let isArray = spec.dims > 0;
       let size = null;
+      let columns = null;
       if (match('PUNC', '[')) {
         isArray = true;
         if (!at('PUNC', ']')) {
@@ -249,7 +267,9 @@ function parseCStyle(tokens) {
         }
         eat('PUNC', ']', 'Expected "]" after array size.');
         if (match('PUNC', '[')) {
-          throw new CustomCodeError(peek().line, 'Local 2D arrays are not supported; pass 2D graphs via the Graph input mode.', 'Unsupported Construct');
+          if (!size) throw new CustomCodeError(nameTok.line, 'Specify both matrix dimensions.');
+          columns = parseExpr();
+          eat('PUNC', ']', 'Expected "]" after column count.');
         }
       }
       let init = null;
@@ -268,6 +288,11 @@ function parseCStyle(tokens) {
           init = parseExpr();
           if (init.type === 'NewArray') isArray = true;
         }
+      }
+      if (columns) {
+        if (init || arrayInit) throw new CustomCodeError(nameTok.line, 'Initialize matrix entries with cell assignments.', 'Unsupported Construct');
+        init = AST.newArray(nameTok.line, size, columns);
+        size = null;
       }
       decls.push(AST.varDecl(nameTok.line, nameTok.value, init, { isArray, size, arrayInit }));
     } while (match('PUNC', ','));
@@ -567,7 +592,8 @@ function parseCStyle(tokens) {
       return AST.literal(t.line, t.value);
     }
     if (t.type === 'STRING') {
-      throw new CustomCodeError(t.line, 'Strings are not supported in Custom Code mode. Use integer values or integer arrays.', 'Unsupported Construct');
+      pos++;
+      return AST.literal(t.line, t.value);
     }
     if (t.type === 'IDENT' && t.value === 'new') {
       pos++;
@@ -585,8 +611,10 @@ function parseCStyle(tokens) {
       eat('PUNC', '[');
       const size = parseExpr();
       eat('PUNC', ']', 'Expected "]" after array size.');
-      if (at('PUNC', '[')) {
-        throw new CustomCodeError(peek().line, 'Local 2D array allocation ("new int[r][c]") is not supported; use Graph input mode for 2D matrices.', 'Unsupported Construct');
+      if (match('PUNC', '[')) {
+        const columns = parseExpr();
+        eat('PUNC', ']', 'Expected "]" after column count.');
+        return AST.newArray(t.line, size, columns);
       }
       return AST.newArray(t.line, size);
     }
@@ -972,7 +1000,8 @@ function parsePython(tokens) {
       return AST.literal(t.line, null);
     }
     if (t.type === 'STRING') {
-      throw new CustomCodeError(t.line, 'Strings are not supported in Custom Code mode. Use integer values or lists.', 'Unsupported Construct');
+      pos++;
+      return AST.literal(t.line, t.value);
     }
     if (match('PUNC', '[')) {
       const elements = [];

@@ -143,3 +143,9 @@ registerInputKind('matrix', {
     { label: 'One column', value: '5; 0; -2; 8' },
   ],
 });
+
+registerInputKind('none', {
+  label: 'No input',
+  placeholder: '',
+  parse: () => ({}),
+});

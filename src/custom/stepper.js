@@ -50,7 +50,19 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   let primaryArr = null;
   let primaryArrName = 'a';
   let graphCtx = null;
-  const grid = parsedInput.matrix;
+  let grid = parsedInput.matrix;
+  let output = '';
+  function watchArray(name, value) {
+    if (graphCtx || !Array.isArray(value) || !value.length) return;
+    if (!grid && value.every(row => Array.isArray(row) && row.length === value[0].length &&
+      row.length && row.every(x => typeof x === 'boolean' || Number.isFinite(x)))) {
+      grid = value;
+    } else if (!grid && (!primaryArr || primaryArrName === name) &&
+      value.every(x => Number.isFinite(x))) {
+      primaryArr = value;
+      primaryArrName = name;
+    }
+  }
   let cells = [], written = null;
   function trackCell(row, col, write = false) {
     if (!grid) return;
@@ -131,7 +143,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
           if (v !== primaryArr && (!graphCtx || v !== graphCtx.adj) && v.length <= 10 && !Array.isArray(v[0])) {
             out[k] = [...v];
           }
-        } else {
+        } else if (v !== undefined) {
           out[k] = v;
         }
       }
@@ -213,6 +225,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     // Attach 1-based line number directly onto the recorded step
     const snapshot = recorder.steps.at(-1);
     snapshot.line = line;
+    if (output) { snapshot.output = output; output = ''; }
     snapshot.arithmetic = [...arithmetic];
     if (inputKind === 'number') {
       snapshot.number = { input: parsedInput.n, result: extra.result };
@@ -262,6 +275,13 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         const sz = evalExpr(node.size);
         if (typeof sz !== 'number' || !Number.isInteger(sz) || sz < 0 || sz > 60) {
           throw new CustomCodeError(node.line, `Invalid array size (${sz}). Size must be an integer between 0 and 60.`, 'Runtime Error');
+        }
+        if (node.columns) {
+          const columns = evalExpr(node.columns);
+          if (!Number.isInteger(columns) || columns < 1 || columns > 60 || sz * columns > 1024) {
+            throw new CustomCodeError(node.line, 'Matrix columns must be between 1 and 60 with at most 1024 cells.', 'Runtime Error');
+          }
+          return Array.from({ length: sz }, () => Array(columns).fill(0));
         }
         return new Array(sz).fill(0);
       }
@@ -381,6 +401,17 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     const args = node.args.map((a) => evalExpr(a));
     const name = node.callee;
 
+    if (name === 'print' || name === 'System.out.print' || name === 'System.out.println') {
+      output += args.map(fmtShort).join(' ') + (name === 'System.out.print' ? '' : '\n');
+      return undefined;
+    }
+    if (name === 'printf') {
+      if (typeof args[0] !== 'string') throw new CustomCodeError(node.line, 'printf expects a format string.', 'Runtime Error');
+      let arg = 1;
+      const message = args[0].replace(/%(%|d|i|s)/g, (_, spec) => spec === '%' ? '%' : fmtShort(args[arg++]));
+      output += message;
+      return message.length;
+    }
     if (name === 'len') {
       if (args.length !== 1 || !Array.isArray(args[0])) {
         throw new CustomCodeError(node.line, 'len() expects a single list/array argument.', 'Runtime Error');
@@ -459,6 +490,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     if (target.type === 'Ident') {
       const next = op === '=' ? val : applyCompound(line, getVar(line, target.name), op, val);
       setVar(target.name, next, false);
+      watchArray(target.name, next);
       return { desc: `${target.name} = ${fmtShort(next)}`, swapIndices: null };
     }
     if (target.type === 'IndexExpr') {
@@ -467,7 +499,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       if (!Array.isArray(obj)) {
         throw new CustomCodeError(line, 'Indexed assignment requires an array.', 'Runtime Error');
       }
-      if (idx < 0 || idx >= obj.length) {
+      if (!Number.isInteger(idx) || idx < 0 || idx >= obj.length) {
         throw new CustomCodeError(line, `Array index ${idx} out of bounds (0..${obj.length - 1}).`, 'Runtime Error');
       }
       if (obj === primaryArr || (graphCtx && (target.object.name === 'vis' || target.object.name === 'visited'))) {
@@ -553,14 +585,12 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
             arrVal = [];
           }
           setVar(stmt.name, arrVal, true);
-          if (!primaryArr && !graphCtx && !grid && arrVal.length > 0) {
-            primaryArr = arrVal;
-            primaryArrName = stmt.name;
-          }
+          watchArray(stmt.name, arrVal);
           record('init', stmt.line, `Declare array ${stmt.name} = [${arrVal.join(', ')}].`);
         } else {
           const val = stmt.init ? evalExpr(stmt.init) : 0;
           setVar(stmt.name, val, true);
+          watchArray(stmt.name, val);
           // Track temp copy from primary array (e.g. int t = a[j];) for swap detection
           if (
             stmt.init &&
@@ -756,7 +786,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
 
       case 'ExprStmt': {
         const val = evalExpr(stmt.expr);
-        record('step', stmt.line, `Evaluated expression (${fmtShort(val)}).`);
+        record(output ? 'output' : 'step', stmt.line, output ? 'Write to program output.' : `Evaluated expression (${fmtShort(val)}).`);
         return;
       }
 
@@ -779,11 +809,12 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         throw sig;
       }
     }
-  } else if (funcs.size > 0) {
+  }
+  if (funcs.size > 0 && (!topStmts.length || (lang !== 'py' && topStmts.every(stmt => stmt.type === 'VarDecl')))) {
     const entry = funcs.get('main') || [...funcs.values()][funcs.size - 1];
     const boundArgs = bindEntryArgs(entry, parsedInput, inputKind, graphCtx, lang);
     finalResult = invokeFunc(entry, boundArgs, entry.line);
-  } else {
+  } else if (!topStmts.length) {
     throw new CustomCodeError(1, 'No executable statements or functions found.', 'Syntax Error');
   }
 
@@ -814,6 +845,10 @@ const SCALAR_PARAM_NAMES = new Set([
 // when it is the FIRST parameter and is not one of the well-known scalar names.
 function bindEntryArgs(fn, parsedInput, inputKind, graphCtx, lang) {
   return fn.params.map((p, idx) => {
+    if (p.commandLineArgs) return [];
+    if (inputKind === 'none') {
+      throw new CustomCodeError(fn.line, 'Choose a Test Input type for the parameters of '+fn.name+'().', 'Input Error');
+    }
     const lower = p.name.toLowerCase();
     const positional = lang === 'py' && idx === 0 && !SCALAR_PARAM_NAMES.has(lower);
     if (inputKind === 'matrix') {

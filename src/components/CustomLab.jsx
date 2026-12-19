@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { LANGS } from '../engine/lines.js';
 import { getInputKind, InputError } from '../engine/input.js';
 import { humanize } from '../engine/format.js';
+import { stepInterval } from '../engine/playback.js';
 import { syncUrl } from '../engine/share.js';
 import { playStepSound } from '../engine/sound.js';
 import { panels } from '../panels/index.js';
@@ -19,20 +20,20 @@ const CHIP =
 function readCustomParams() {
   const params = new URLSearchParams(window.location.search);
   const p = params.get('mode') === 'custom' ? params : new URLSearchParams();
-  const tpl = CUSTOM_TEMPLATES[0];
-  const lang = LANGS.some((l) => l.id === p.get('lang')) ? p.get('lang') : 'c';
-  const inputKind = CUSTOM_INPUT_KINDS.some((k) => k.id === p.get('inputKind')) ? p.get('inputKind') : tpl.inputKind;
-  const code = p.get('code') ?? tpl.code[lang];
+  const lang = LANGS.some((l) => l.id === p.get('lang')) ? p.get('lang') : 'py';
+  const inputKind = CUSTOM_INPUT_KINDS.some((k) => k.id === p.get('inputKind')) ? p.get('inputKind') : 'none';
+  const code = p.get('code') ?? '';
   return {
     lang,
     inputKind,
-    input: p.get('input') ?? tpl.defaultInput,
+    input: p.get('input') ?? getInputKind(inputKind).placeholder ?? '',
     code,
     step: Math.max(0, parseInt(p.get('step'), 10) || 0),
   };
 }
 
 function executeSafely(code, lang, inputKind, inputText) {
+  if (!code.trim()) return { steps: [], error: null };
   try {
     const res = runCustomCode({ code, lang, inputKind, inputText });
     return { steps: res.steps, error: null };
@@ -71,7 +72,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
   const [playing, setPlaying] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [showDocs, setShowDocs] = useState(false);
-  const templateId = CUSTOM_TEMPLATES.find((t) => t.code[lang] === codeDraft)?.id ?? '';
+  const templateId = CUSTOM_TEMPLATES.find((t) => t.code[lang] === codeDraft)?.id ?? (codeDraft ? 'custom' : '');
 
   const textareaRef = useRef(null);
   const gutterRef = useRef(null);
@@ -81,6 +82,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
   const last = Math.max(0, steps.length - 1);
   const cur = Math.min(idx, last);
   const step = steps[cur] || null;
+  const output = steps.slice(0, cur + 1).map(s => s.output || '').join('');
   const prev = cur > 0 ? steps[cur - 1] : null;
   const activeLine = error && error.line ? error.line : step ? step.line : null;
   const prevStepIdxRef = useRef(cur);
@@ -101,6 +103,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
 
   const handleLangChange = (newLang) => {
     setLang(newLang);
+    if (!codeDraft.trim()) runNow('', newLang, inputKind, inputDraft);
     const tpl = CUSTOM_TEMPLATES.find((t) => t.id === templateId);
     if (tpl && Object.values(tpl.code).includes(codeDraft)) {
       const nextCode = tpl.code[newLang];
@@ -110,6 +113,12 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
   };
 
   const handleTemplateChange = (id) => {
+    if (id === '') {
+      setCodeDraft('');
+      runNow('', lang, inputKind, inputDraft);
+      textareaRef.current?.focus();
+      return;
+    }
     const tpl = CUSTOM_TEMPLATES.find((t) => t.id === id);
     if (!tpl) return;
     const nextCode = tpl.code[lang];
@@ -123,7 +132,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
     if (newKind === inputKind) return;
     // Switch incompatible stock examples together with their input. Preserve typed code.
     const starter = CUSTOM_TEMPLATES.find(t => t.inputKind === newKind);
-    if (templateId && starter) {
+    if (templateId && templateId !== 'custom' && starter) {
       handleTemplateChange(starter.id);
       return;
     }
@@ -142,7 +151,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
 
   useEffect(() => {
     if (!active || !playing || !steps.length) return undefined;
-    const t = setInterval(() => setIdx((i) => Math.min(i + 1, last)), 1100 - speed * 100);
+    const t = setInterval(() => setIdx((i) => Math.min(i + 1, last)), stepInterval(speed));
     return () => clearInterval(t);
   }, [active, playing, speed, last, steps.length]);
 
@@ -159,7 +168,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
       input: applied.input,
       code: applied.code,
       skin: skin.id,
-      speed,
+      rate: speed,
       step: cur || undefined,
     });
   }, [active, applied, skin.id, speed, cur]);
@@ -238,7 +247,8 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
                 onChange={(e) => handleTemplateChange(e.target.value)}
                 className="rounded-lg border border-slate-600 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100"
               >
-                <option value="" disabled>Custom source</option>
+                <option value="">Blank editor</option>
+                {templateId === 'custom' && <option value="custom" disabled>Your code</option>}
                 {CUSTOM_TEMPLATES.map((t) => (
                   <option key={t.id} value={t.id}>{t.label}</option>
                 ))}
@@ -301,6 +311,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
               ref={textareaRef}
               aria-label="Custom source code editor"
               value={codeDraft}
+              placeholder="Write or paste your code here"
               onChange={(e) => setCodeDraft(e.target.value)}
               onKeyDown={handleEditorKeyDown}
               onScroll={syncScroll}
@@ -325,6 +336,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
             </p>
             <button
               type="button"
+              disabled={!codeDraft.trim()}
               onClick={() => runNow(codeDraft, lang, inputKind, inputDraft)}
               className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-sky-400"
             >
@@ -342,7 +354,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
           className="rounded-xl border border-slate-700 bg-slate-900 p-3"
         >
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="custom-input" className="text-sm font-semibold text-slate-100">
+            <label htmlFor={inputKind === 'none' ? undefined : 'custom-input'} className="text-sm font-semibold text-slate-100">
               Test Input: {kindObj.label}
             </label>
             <div role="radiogroup" aria-label="Test input type" className="flex flex-wrap gap-1">
@@ -364,6 +376,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
             </div>
           </div>
 
+          {inputKind !== 'none' && <>
           <div className="flex gap-2">
             <input
               id="custom-input"
@@ -413,6 +426,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
               </button>
             )}
           </div>
+          </>}
         </form>
 
         {error && (
@@ -447,7 +461,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
               title="Custom Code"
               isLast={cur === last}
               isSleeping={!playing && cur === 0}
-              stepDuration={playing ? (1100 - speed * 100) / 1000 : undefined}
+              stepDuration={playing ? (stepInterval(speed)) / 1000 : undefined}
               custom
             />
             <Controls
@@ -475,10 +489,15 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
               onSpeed={onSpeed}
             />
             <Watch vars={step.vars} prev={prev} />
+            {output && <section className="panel">
+              <div className="panel-heading"><h2>Program output</h2></div>
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words p-4 text-sm">{output}</pre>
+            </section>}
           </>
         ) : (
           <div className="rounded-xl border border-slate-700 bg-slate-900 p-6 text-center text-sm text-slate-300">
-            Fix the highlighted error on the left and click <strong className="text-white">Run &amp; Trace Code</strong> to start the dry run.
+            {error ? 'Fix the reported error and run the code again.' :
+              'Write or paste a program, then choose Run & Trace Code to see its execution here.'}
           </div>
         )}
       </section>

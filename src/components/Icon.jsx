@@ -1,4 +1,5 @@
 const paths = {
+  sidebar: 'M3 4h18v16H3zM9 4v16M5.5 8h1m-1 4h1m-1 4h1',
   tree: 'M9 2h6v6H9zM12 8v4H5v4m7-4h7v4M2 16h6v6H2zm14 0h6v6h-6z',
   bars: 'M4 20V12m5 8V4m6 16V9m5 11V6',
   grid: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',

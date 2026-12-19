@@ -228,7 +228,8 @@ export function tokenize(source, lang) {
       let closed = false;
       while (i < src.length && src[i] !== '\n') {
         if (src[i] === '\\' && i + 1 < src.length) {
-          val += src[i + 1];
+          const escape = src[i + 1];
+          val += ({ n: '\n', r: '\r', t: '\t' })[escape] ?? escape;
           i += 2;
           col += 2;
           continue;
@@ -282,7 +283,7 @@ export function tokenize(source, lang) {
           push('IDENT', word, line, startCol);
         }
       } else {
-        if (UNSUPPORTED_C_JAVA.has(word)) {
+        if (UNSUPPORTED_C_JAVA.has(word) && !(lang === 'java' && ['class', 'String'].includes(word))) {
           throw new CustomCodeError(line, UNSUPPORTED_C_JAVA.get(word), 'Unsupported Construct');
         }
         if (word === 'true' || word === 'false') {

@@ -38,7 +38,7 @@ export const AST = {
 
   literal: (line, value) => ({ type: 'Literal', line, value }),
   arrayLiteral: (line, elements) => ({ type: 'ArrayLiteral', line, elements }),
-  newArray: (line, size) => ({ type: 'NewArray', line, size }),
+  newArray: (line, size, columns = null) => ({ type: 'NewArray', line, size, columns }),
   ident: (line, name) => ({ type: 'Ident', line, name }),
   indexExpr: (line, object, index) => ({ type: 'IndexExpr', line, object, index }),
   memberExpr: (line, object, property) => ({ type: 'MemberExpr', line, object, property }),
@@ -52,8 +52,8 @@ export const AST = {
 export const DOCUMENTED_SUBSET = [
   {
     title: 'Types & Variables',
-    supported: 'Whole integers (int, long, boolean/bool in C/Java; ints & bools in Python), 1D & 2D integer arrays (int a[], int[] a, new int[n], [0] * n, [1, 2, 3]).',
-    rejected: 'Floating-point numbers (float, double), strings/chars in expressions, pointers (*, &, ->, malloc/free), classes, structs, objects.',
+    supported: 'Whole integers (int, long, boolean/bool in C/Java; ints & bools in Python), 1D & 2D integer arrays (int a[], int[] a, new int[n], int a[3][4], new int[r][c], [0] * n, [[1, 2], [3, 4]]).',
+    rejected: 'Floating-point numbers (float, double), char declarations, pointers (*, &, ->, malloc/free), object instances and structs.',
   },
   {
     title: 'Control Flow',
@@ -62,8 +62,8 @@ export const DOCUMENTED_SUBSET = [
   },
   {
     title: 'Functions & Recursion',
-    supported: 'Standalone functions and recursive calls (tracked automatically in the Recursion Call Stack), return statements, pure helpers len(), min(), max(), abs().',
-    rejected: 'Imports (#include, import, package), I/O & library calls (printf, scanf, System.out.println, print, Arrays.sort, list.append).',
+    supported: 'Standalone functions, recursion, and a single Java class wrapper with main. Output supports Python print, Java System.out.print and println, and C printf with %d, %i, %s and %%.',
+    rejected: 'General imports, external libraries, interactive console input, and file or network I/O. Supply function arguments from Test Input.',
   },
   {
     title: 'Swaps & Expressions',

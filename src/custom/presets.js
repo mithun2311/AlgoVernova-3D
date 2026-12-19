@@ -529,6 +529,7 @@ def traverse(g, n, start):
 ];
 
 export const CUSTOM_INPUT_KINDS = [
+  { id: 'none', label: 'No input' },
   { id: 'array', label: 'Array' },
   { id: 'arrayTarget', label: 'Array + Target' },
   { id: 'number', label: 'Single Number' },

@@ -4,6 +4,7 @@ import { getInputKind, InputError } from './engine/input.js';
 import { SKINS, getSkin } from './skins/skins.js';
 import { LANGS, lineFor } from './engine/lines.js';
 import { humanize } from './engine/format.js';
+import { readPlaybackRate, stepInterval } from './engine/playback.js';
 import { readParams, syncUrl, buildShareUrl } from './engine/share.js';
 import { playStepSound } from './engine/sound.js';
 import { getAlgoMeta } from './engine/meta.js';
@@ -52,14 +53,14 @@ function initialState() {
     if (res.error) error = 'The shared input was not valid (' + res.error + ') so the default input is shown.';
     else text = p.input;
   }
-  const sp = parseInt(p.speed, 10);
+  const rate = readPlaybackRate(new URLSearchParams(window.location.search));
   return {
     algoName: algo.name,
     text,
     error,
     skin: getSkin(p.skin).id,
     lang: LANGS.some((l) => l.id === p.lang) ? p.lang : 'py',
-    speed: sp >= 1 && sp <= 10 ? sp : 5,
+    speed: rate,
     step: custom ? 0 : Math.max(0, parseInt(p.step, 10) || 0),
   };
 }
@@ -73,6 +74,16 @@ function Lab() {
     setPlaying(false);
     setTopic(group);
     library.current.showModal();
+  }
+  const [showTopics, setShowTopics] = useState(() => {
+    try { return localStorage.getItem('algoverse-topics') !== 'hidden'; }
+    catch { return true; }
+  });
+  function toggleTopics() {
+    const next = !showTopics;
+    setShowTopics(next);
+    try { localStorage.setItem('algoverse-topics', next ? 'visible' : 'hidden'); }
+    catch { /* The toggle still works without storage. */ }
   }
   const [wide, setWide] = useState(false);
   const [showConcept, setShowConcept] = useState(false);
@@ -144,7 +155,7 @@ function Lab() {
 
   useEffect(() => {
     if (!playing) return undefined;
-    const t = setInterval(() => setIdx((i) => Math.min(i + 1, last)), 1100 - speed * 100);
+    const t = setInterval(() => setIdx((i) => Math.min(i + 1, last)), stepInterval(speed));
     return () => clearInterval(t);
   }, [playing, speed, last]);
 
@@ -176,11 +187,11 @@ function Lab() {
   }, [last, togglePlay, mode]);
 
   useEffect(() => {
-    if (mode === 'library') syncUrl({ algo: algoName, input: applied, skin: skinId, lang, speed });
+    if (mode === 'library') syncUrl({ algo: algoName, input: applied, skin: skinId, lang, rate: speed });
   }, [mode, algoName, applied, skinId, lang, speed]);
 
   const share = async () => {
-    const url = mode === 'custom' ? window.location.href : buildShareUrl({ algo: algoName, input: applied, skin: skinId, lang, speed, step: cur });
+    const url = mode === 'custom' ? window.location.href : buildShareUrl({ algo: algoName, input: applied, skin: skinId, lang, rate: speed, step: cur });
     try {
       await navigator.clipboard.writeText(url);
       setShareMsg('Preset link copied!');
@@ -250,8 +261,8 @@ function Lab() {
       <div className="shell-width">
         <CustomLab active={mode === 'custom'} skin={skin} speed={speed} onSpeed={setSpeed} soundOn={soundOn} />
         {mode === 'library' && (
-          <main id="lab" tabIndex={-1} className="library-layout outline-none">
-            <aside className="topics" aria-label="Algorithm topics">
+          <main id="lab" tabIndex={-1} className={'library-layout outline-none' + (showTopics ? '' : ' topics-hidden')}>
+            <aside id="algorithm-topics" hidden={!showTopics} className="topics" aria-label="Algorithm topics">
               <button className="browse-all" onClick={() => browse()}><Icon name="search" />Browse all <small>{algorithms.length}</small></button>
               <h2>Topics</h2>
               {allGroups.map(([group,list]) => (
@@ -266,6 +277,10 @@ function Lab() {
             <div className="lesson">
             <section className="algorithm-bar">
               <div className="algorithm-row">
+                <button type="button" className="secondary-button topic-toggle" aria-controls="algorithm-topics"
+                  aria-expanded={showTopics} onClick={toggleTopics}>
+                  <Icon name="sidebar" />{showTopics ? 'Hide topics' : 'Show topics'}
+                </button>
                 <Library dialog={library} category={topic} setCategory={setTopic} browse={browse} algo={algo} groups={allGroups} total={algorithms.length} onSelect={changeAlgo} />
                 <div className="complexity">
                   <span><Icon name="clock" size={15} />Time <b>{meta.time}</b></span>
@@ -302,7 +317,7 @@ function Lab() {
                     title={algoName}
                     isLast={cur === last}
                     isSleeping={!playing && cur === 0}
-                    stepDuration={playing ? (1100 - speed * 100) / 1000 : undefined}
+                    stepDuration={playing ? (stepInterval(speed)) / 1000 : undefined}
                   />
 
                   <Controls
