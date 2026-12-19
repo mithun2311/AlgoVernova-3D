@@ -142,8 +142,11 @@ body.bg-slate-950 {
 }
 .app-shell {
   min-height: 100vh;
-  background-image: radial-gradient(circle, #c2c6fa30 0.7px, transparent 1px);
-  background-size: 24px 24px;
+  background-image:
+    radial-gradient(ellipse 360px 280px at var(--glow-x, 76vw) var(--glow-y, 16vh), #8970ff35, transparent),
+    radial-gradient(circle, #c2c6fa30 0.7px, transparent 1px);
+  background-size: auto, 24px 24px;
+  background-attachment: fixed, scroll;
 }
 .workspace-header { background: #101327f2; }
 .topics { background: linear-gradient(90deg, #101426b3, #10142650); }

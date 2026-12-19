@@ -176,7 +176,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         'Runtime Error'
       );
     }
-    const vars = collectVars();
+    const vars = mark === 'done' ? { ...recorder.steps.at(-1)?.vars, ...collectVars() } : collectVars();
     const uniqReads = [...new Set(stepReads)];
     const active = extra.active ?? uniqReads;
     if (graphCtx && !active.length && mark !== 'done') {
@@ -202,8 +202,8 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       arrForStage = [...primaryArr];
     } else if (inputKind !== 'number') {
       // Fallback visual bars when tracing pure scalar functions
-      const nums = Object.values(vars).filter((x) => typeof x === 'number' && Number.isFinite(x));
-      if (nums.length > 0) arrForStage = nums.slice(0, 8);
+      const numbers = Object.entries(vars).filter(([, value]) => Number.isFinite(value)).slice(0, 8);
+      if (numbers.length) arrForStage = numbers.map(([, value]) => value);
     }
 
     recorder.push(mark, {
@@ -698,23 +698,34 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       }
 
       case 'ForStmt': {
-        if (stmt.init) execStmt(stmt.init);
-        for (;;) {
-          resetStepTrackers();
-          const cond = stmt.test ? toBool(evalExpr(stmt.test)) : true;
-          record('loop', stmt.line, `For-loop check is ${cond ? 'true' : 'false (exit loop)'}.`);
-          if (!cond) break;
-          try {
-            execBlock(stmt.body);
-          } catch (sig) {
-            if (sig instanceof BreakSignal) break;
-            if (sig instanceof ContinueSignal) {
-              if (stmt.update) execStmt(stmt.update);
-              continue;
+        const declarations = stmt.init?.type === 'Block' ? stmt.init.stmts : [stmt.init];
+        const scope = activeScope();
+        const previous = declarations.filter(d => d?.type === 'VarDecl')
+          .map(({ name }) => ({ name, existed: scope.has(name), value: scope.get(name) }));
+        try {
+          if (stmt.init) execStmt(stmt.init);
+          for (;;) {
+            resetStepTrackers();
+            const cond = stmt.test ? toBool(evalExpr(stmt.test)) : true;
+            record('loop', stmt.line, `For-loop check is ${cond ? 'true' : 'false (exit loop)'}.`);
+            if (!cond) break;
+            try {
+              execBlock(stmt.body);
+            } catch (sig) {
+              if (sig instanceof BreakSignal) break;
+              if (sig instanceof ContinueSignal) {
+                if (stmt.update) execStmt(stmt.update);
+                continue;
+              }
+              throw sig;
             }
-            throw sig;
+            if (stmt.update) execStmt(stmt.update);
           }
-          if (stmt.update) execStmt(stmt.update);
+        } finally {
+          for (const { name, existed, value } of previous) {
+            if (existed) scope.set(name, value);
+            else scope.delete(name);
+          }
         }
         return;
       }

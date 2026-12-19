@@ -29,3 +29,18 @@ test('playback multipliers are spaced by halves and old shared links still load'
   assert.equal(stepInterval(0.5), 1200);
   assert.equal(stepInterval(2), 300);
 });
+
+test('factorial drops the loop counter and retains its result through completion', () => {
+  const steps = trace('c', `#include <stdio.h>
+int main(void) {
+  int result = 1;
+  for (int i = 1; i <= 5; i++) {
+    result = result * i;
+  }
+  printf("%d\\n", result);
+  return 0;
+}`);
+  assert.equal(output(steps), '120\n');
+  assert.deepEqual(steps.find(step => step.mark === 'output').arr, [120]);
+  assert.deepEqual(steps.at(-1).arr, [120]);
+});

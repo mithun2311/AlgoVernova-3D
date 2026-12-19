@@ -53,7 +53,7 @@ export default function Stage({ step, prev, skin, stepKey, title, isLast, isSlee
           <ArrayStage3D step={arrayStep} skin={skin} isLast={isLast} isSleeping={isSleeping} resetNonce={resetNonce} stepDuration={stepDuration} />
         ) : (
           <div className="flex h-[380px] items-center justify-center text-slate-300">
-            This step has no 3D state to draw.
+            {step.line ? 'Trace ready. Values appear as the program creates them.' : 'No visual data at this step.'}
           </div>
         )}
 
@@ -64,7 +64,7 @@ export default function Stage({ step, prev, skin, stepKey, title, isLast, isSlee
               : <><span>Unvisited</span><span className="green">Visited</span></>}
             <span className="gold">Active</span>
           </div>}
-          {!opBadge && <span className="hint"><Icon name="orbit" size={16} />Drag to orbit · Scroll to zoom</span>}
+          {!opBadge && (step.graph || arrayStep.arr) && <span className="hint"><Icon name="orbit" size={16} />Drag to orbit · Scroll to zoom</span>}
         </div>
         {opBadge && (
           <div className="pointer-events-none absolute z-10 bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-amber-400/40 bg-slate-950/85 px-4 py-1 font-mono text-sm font-bold tracking-wide text-amber-300 shadow-lg backdrop-blur">

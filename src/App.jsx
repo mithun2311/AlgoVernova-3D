@@ -213,7 +213,12 @@ function Lab() {
   const activeLine = lineFor(algo, step, lang);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" onPointerMove={event => {
+      if (event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const style = event.currentTarget.style;
+      style.setProperty('--glow-x', event.clientX + 'px');
+      style.setProperty('--glow-y', event.clientY + 'px');
+    }}>
       <a
         href="#lab"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-sky-500 focus:px-3 focus:py-2 focus:text-slate-950"
@@ -241,6 +246,11 @@ function Lab() {
             </button>
           </nav>
           <div className="nav-tools">
+            {mode === 'library' && <button type="button" className="icon-button topic-toggle" aria-controls="algorithm-topics"
+              aria-expanded={showTopics} aria-label={showTopics ? 'Hide topics' : 'Show topics'}
+              title={showTopics ? 'Hide topics' : 'Show topics'} onClick={toggleTopics}>
+              <Icon name="sidebar" />
+            </button>}
             <label className="skin-select">
               <Icon name="user" />
               <select aria-label="Select 3D character" value={skinId} onChange={e => setSkinId(e.target.value)}>
@@ -277,10 +287,6 @@ function Lab() {
             <div className="lesson">
             <section className="algorithm-bar">
               <div className="algorithm-row">
-                <button type="button" className="secondary-button topic-toggle" aria-controls="algorithm-topics"
-                  aria-expanded={showTopics} onClick={toggleTopics}>
-                  <Icon name="sidebar" />{showTopics ? 'Hide topics' : 'Show topics'}
-                </button>
                 <Library dialog={library} category={topic} setCategory={setTopic} browse={browse} algo={algo} groups={allGroups} total={algorithms.length} onSelect={changeAlgo} />
                 <div className="complexity">
                   <span><Icon name="clock" size={15} />Time <b>{meta.time}</b></span>
