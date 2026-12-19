@@ -148,7 +148,14 @@ body.bg-slate-950 {
   background-size: auto, 24px 24px;
   background-attachment: fixed, scroll;
 }
-.workspace-header { background: #101327f2; }
+.workspace-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: #101327f2;
+  backdrop-filter: blur(12px);
+}
+:root { scroll-padding-top: 80px; }
 .topics { background: linear-gradient(90deg, #101426b3, #10142650); }
 .library-layout.topics-hidden { grid-template-columns: minmax(0, 1fr); }
 .topics[hidden] { display: none; }
@@ -164,7 +171,7 @@ body.bg-slate-950 {
 
 .topic-sidebar {
   position: sticky;
-  top: 0;
+  top: 69px;
   align-self: start;
   min-width: 0;
   padding-top: 24px;
@@ -179,4 +186,7 @@ body.bg-slate-950 {
 .topics-hidden .algorithm-bar { padding-top: 12px; }
 @media (max-width: 1270px) {
   .topic-sidebar { position: static; padding-top: 12px; }
+}
+@media (max-width: 880px) {
+  :root { scroll-padding-top: 120px; }
 }
