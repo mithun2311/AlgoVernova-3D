@@ -75,7 +75,16 @@ function Lab() {
     setTopic(group);
     library.current.showModal();
   }
-  const [showTopics, setShowTopics] = useState(true);
+  const [topicsPreference, setTopicsPreference] = useState(null);
+  const [smallScreen, setSmallScreen] = useState(() => window.matchMedia('(max-width: 600px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 600px)');
+    const update = () => setSmallScreen(query.matches);
+    query.addEventListener('change', update);
+    update();
+    return () => query.removeEventListener('change', update);
+  }, []);
+  const showTopics = topicsPreference ?? !smallScreen;
   const [wide, setWide] = useState(false);
   const [showConcept, setShowConcept] = useState(false);
   const [draft, setDraft] = useState(init.text);
@@ -260,7 +269,7 @@ function Lab() {
           <main id="lab" tabIndex={-1} className={'library-layout outline-none' + (showTopics ? '' : ' topics-hidden')}>
             <aside className="topic-sidebar" aria-label="Algorithm topics">
               <button type="button" className="secondary-button topic-toggle" aria-controls="algorithm-topics"
-                aria-expanded={showTopics} onClick={() => setShowTopics(value => !value)}>
+                aria-expanded={showTopics} onClick={() => setTopicsPreference(!showTopics)}>
                 <Icon name="sidebar" />{showTopics ? 'Hide topics' : 'Show topics'}
               </button>
               <div id="algorithm-topics" hidden={!showTopics} className="topics">
