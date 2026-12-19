@@ -1,4 +1,4 @@
-# AlgoVerse 3D
+# AlgoVernova 3D
 
 Interactive 3D Algorithm & Custom Code Visualizer built with **React**, **Vite**, **Tailwind CSS**, and **Three.js (WebGL)**.
 

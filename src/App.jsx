@@ -228,15 +228,10 @@ function Lab() {
 
       <header className="workspace-header">
         <div className="shell-width navbar">
-          <h1 className="brand">
-            <svg width="35" height="36" viewBox="0 0 36 36" aria-hidden="true">
-              <path fill="#6affda" d="M18 1 34 10 18 19 2 10z" />
-              <path fill="#12b7a8" d="M2 13 16.5 21v14L2 27z" />
-              <path fill="#32eed0" d="M34 13 19.5 21v14L34 27z" />
-              <path fill="#0a1018" d="m18 7 5 3-5 3-5-3z"/>
-            </svg>
-            AlgoVerse <span>3D</span>
-          </h1>
+          <div className="brand">
+            <img className="brand-mark" src={import.meta.env.BASE_URL + 'algovernova.svg'} width="38" height="38" alt="" />
+            <h1>AlgoVernova <span>3D</span></h1>
+          </div>
           <nav aria-label="Workspace">
             <button aria-pressed={mode === 'library'} onClick={() => mode === 'library' ? browse() : setMode('library')}>
               <Icon name="library" />Algorithm Library

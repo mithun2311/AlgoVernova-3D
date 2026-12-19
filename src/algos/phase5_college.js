@@ -319,10 +319,10 @@ const countVowels = {
   name: 'Count Vowels & Consonants',
   group: 'Basics',
   kind: 'text',
-  def: 'algoverse',
+  def: 'algorithm',
   hint: 'Scan each character of the string once and increment either the vowel counter or consonant counter.',
   presets: [
-    { label: 'algoverse', value: 'algoverse' },
+    { label: 'algorithm', value: 'algorithm' },
     { label: 'education', value: 'education' },
   ],
   code: {

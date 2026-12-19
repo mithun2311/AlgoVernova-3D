@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 
 /* =====================================================================
-   AlgoVerse 3D actors - v4 (Photorealistic Reference-Matched Models)
+   AlgoVernova 3D actors - v4 (Photorealistic Reference-Matched Models)
    1. Spider-Man: Insomniac Advanced Suit (crimson/navy, large white
       spider emblem, sculpted black-rimmed reflective lenses, hex weave)
    2. Cat: Ginger/Orange Tabby Kitten (warm striped tabby coat, cream

@@ -17,6 +17,8 @@ body.bg-slate-950 { background: #090f17; }
 .speed, .playback, .icon-button, .primary, .picker-search, .data-entry label { display: flex; align-items: center; gap: 9px; }
 .navbar { min-height: 68px; gap: clamp(24px, 4vw, 76px); }
 .brand { font-size: 22px; font-weight: 750; letter-spacing: -.85px; }
+.brand-mark { width: 38px; height: 38px; flex-shrink: 0; }
+.brand h1 { line-height: 1.2; white-space: nowrap; }
 .brand span { color: var(--mint); margin-left: -4px; }
 .navbar nav { align-self: stretch; gap: 26px; }
 .navbar button, .secondary-button, .skin-select, .icon-button { color: #c8d3e2; font-size: 14px; font-weight: 550; }
@@ -141,7 +143,7 @@ option, .speed select, .picker select { background: #141f2c; color: #dee9f3; }
 @media (max-width: 600px) {
   :root { --gap: 13px; --view-height: clamp(265px, 69vw, 340px); }
   .brand { font-size: 18px; gap: 6px; }
-  .brand svg { width: 26px; }
+  .brand-mark { width: 28px; height: 28px; }
   .navbar .share { padding: 7px; }
   .share span, .skin-select svg:first-child, .topic { display: none; }
   .nav-tools { gap: 3px; }

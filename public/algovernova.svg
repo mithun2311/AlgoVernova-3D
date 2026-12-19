@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>AlgoVernova 3D</title>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#14162b"/>
+  <path d="M14 49 30 16l16 33h-9l-4-9H25l-4 9z" fill="#72f1d0"/>
+  <path d="m27 33 3-7 3 7z" fill="#14162b"/>
+  <path d="M48 9c1 7 4 10 11 11-7 1-10 4-11 11-1-7-4-10-11-11 7-1 10-4 11-11z" fill="#c5afff"/>
+</svg>
