@@ -161,3 +161,22 @@ body.bg-slate-950 {
   .library-layout.topics-hidden { --view-height: clamp(270px, 68vw, 410px); }
   .algorithm-row .complexity { margin-left: 0; }
 }
+
+.topic-sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-width: 0;
+  padding-top: 24px;
+}
+.topic-sidebar .topics {
+  position: static;
+  min-height: 0;
+  padding-top: 12px;
+}
+.library-layout.topics-hidden { row-gap: 0; }
+.topics-hidden .topic-sidebar { position: static; padding-top: 14px; }
+.topics-hidden .algorithm-bar { padding-top: 12px; }
+@media (max-width: 1270px) {
+  .topic-sidebar { position: static; padding-top: 12px; }
+}

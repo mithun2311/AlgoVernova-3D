@@ -75,16 +75,7 @@ function Lab() {
     setTopic(group);
     library.current.showModal();
   }
-  const [showTopics, setShowTopics] = useState(() => {
-    try { return localStorage.getItem('algoverse-topics') !== 'hidden'; }
-    catch { return true; }
-  });
-  function toggleTopics() {
-    const next = !showTopics;
-    setShowTopics(next);
-    try { localStorage.setItem('algoverse-topics', next ? 'visible' : 'hidden'); }
-    catch { /* The toggle still works without storage. */ }
-  }
+  const [showTopics, setShowTopics] = useState(true);
   const [wide, setWide] = useState(false);
   const [showConcept, setShowConcept] = useState(false);
   const [draft, setDraft] = useState(init.text);
@@ -246,11 +237,6 @@ function Lab() {
             </button>
           </nav>
           <div className="nav-tools">
-            {mode === 'library' && <button type="button" className="icon-button topic-toggle" aria-controls="algorithm-topics"
-              aria-expanded={showTopics} aria-label={showTopics ? 'Hide topics' : 'Show topics'}
-              title={showTopics ? 'Hide topics' : 'Show topics'} onClick={toggleTopics}>
-              <Icon name="sidebar" />
-            </button>}
             <label className="skin-select">
               <Icon name="user" />
               <select aria-label="Select 3D character" value={skinId} onChange={e => setSkinId(e.target.value)}>
@@ -272,7 +258,12 @@ function Lab() {
         <CustomLab active={mode === 'custom'} skin={skin} speed={speed} onSpeed={setSpeed} soundOn={soundOn} />
         {mode === 'library' && (
           <main id="lab" tabIndex={-1} className={'library-layout outline-none' + (showTopics ? '' : ' topics-hidden')}>
-            <aside id="algorithm-topics" hidden={!showTopics} className="topics" aria-label="Algorithm topics">
+            <aside className="topic-sidebar" aria-label="Algorithm topics">
+              <button type="button" className="secondary-button topic-toggle" aria-controls="algorithm-topics"
+                aria-expanded={showTopics} onClick={() => setShowTopics(value => !value)}>
+                <Icon name="sidebar" />{showTopics ? 'Hide topics' : 'Show topics'}
+              </button>
+              <div id="algorithm-topics" hidden={!showTopics} className="topics">
               <button className="browse-all" onClick={() => browse()}><Icon name="search" />Browse all <small>{algorithms.length}</small></button>
               <h2>Topics</h2>
               {allGroups.map(([group,list]) => (
@@ -283,6 +274,7 @@ function Lab() {
                 </button>
               ))}
               <div className="key-tips"><h2>Shortcuts</h2><p>Play / pause <kbd>Space</kbd></p><p>Step <kbd>←</kbd><kbd>→</kbd></p></div>
+              </div>
             </aside>
             <div className="lesson">
             <section className="algorithm-bar">
