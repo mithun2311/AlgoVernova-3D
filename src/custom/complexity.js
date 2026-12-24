@@ -26,8 +26,9 @@ const unknown = (reason, space = 'Not determined', spaceWhy = 'Inspect allocatio
   time: 'Not determined', space, timeWhy: reason, spaceWhy, status: 'Needs review',
   assumptions: 'Arbitrary program complexity cannot always be inferred. Observations below describe only the tested input.',
 });
+const listMethod = name => /^[A-Za-z_]\w*\.(append|extend|pop|reverse|sort|count|index|clear|copy)$/.test(name);
 const loopTypes = new Set(['ForStmt','RangeForStmt','ForEachStmt','WhileStmt']);
-const builtin = new Set(['len','abs','Math.abs','min','max','Math.min','Math.max','int','bool','print','printf','System.out.print','System.out.println']);
+const builtin = new Set(['len','abs','Math.abs','min','max','Math.min','Math.max','int','float','str','bool','pow','input','print','sum','sorted','reversed','list','range','any','all','Arrays.sort','Arrays.fill','printf','System.out.print','System.out.println']);
 // Structural, intentionally conservative estimates for the supported AST.
 // Never infer a bound from a single run or a function name.
 export function analyzeCustom({ code, lang, inputKind, ast, error }) {
@@ -49,7 +50,7 @@ export function analyzeCustom({ code, lang, inputKind, ast, error }) {
   let cyclic = false, unresolved = false;
   function visit(body) {
     for (const call of nodes(body).filter(n=>n.type==='CallExpr')) {
-      if (builtin.has(call.callee)) continue;
+      if (builtin.has(call.callee)||listMethod(call.callee)) continue;
       const fn = byName.get(call.callee);
       if (!fn) { unresolved = true; continue; }
       if (visiting.has(fn.name)) { cyclic = true; continue; }
@@ -64,6 +65,9 @@ export function analyzeCustom({ code, lang, inputKind, ast, error }) {
   visit(roots);
   const all = nodes(reachable);
   const calls = all.filter(n=>n.type==='CallExpr');
+  const libraryCalls=calls.filter(c=>['sum','min','max','sorted','reversed','list','range','any','all','Arrays.sort','Arrays.fill'].includes(c.callee)||listMethod(c.callee));
+  const growingMethods=libraryCalls.some(c=>/\.(append|extend)$/.test(c.callee));
+  const copyMethods=libraryCalls.some(c=>['sorted','list','reversed','range','Arrays.sort'].includes(c.callee)||/\.(sort|copy)$/.test(c.callee));
   const alloc = all.filter(n=>n.type==='NewArray' || n.type==='ArrayLiteral' || (n.type==='VarDecl' && n.isArray));
   if (cyclic || unresolved) {
     const recCalls = entry ? nodes(entry.body).filter(n=>n.type==='CallExpr' && n.callee===entry.name) : [];
@@ -97,7 +101,7 @@ export function analyzeCustom({ code, lang, inputKind, ast, error }) {
     allocationSizes.set(a,size);
   }
   const uncertainAllocation = [...allocationSizes.values()].some(n=>n<0);
-  const maxAllocation = Math.max(0,...allocationSizes.values());
+  const maxAllocation = Math.max(copyMethods||growingMethods?1:0,...allocationSizes.values());
   const callsUserFunction = calls.some(n => byName.has(n.callee));
   const allocatedInLoop = loops.some(loop=>nodes(loop.body).some(n=>(allocationSizes.get(n)||0)>0 ||
     (n.type==='CallExpr' && byName.has(n.callee) && maxAllocation>0)));
@@ -149,6 +153,13 @@ export function analyzeCustom({ code, lang, inputKind, ast, error }) {
     if(!n || typeof n!=='object')return [0,0];
     if(Array.isArray(n))return n.reduce((a,b)=>max(a,cost(b)),[0,0]);
     if(loopTypes.has(n.type)) return plus(loopBound(n),cost(n.body));
+    if(n.type==='CallExpr' && (builtin.has(n.callee)||listMethod(n.callee))) {
+      const name=n.callee;
+      const argCost=cost(n.args);
+      if(name==='sorted'||name==='Arrays.sort'||/\.sort$/.test(name))return max(argCost,[1,1]);
+      if(['sum','any','all','list','range','reversed','Arrays.fill'].includes(name)||(['min','max'].includes(name)&&n.args.length===1)||/\.(extend|reverse|count|index|copy|pop|clear)$/.test(name))return max(argCost,[1,0]);
+      return argCost;
+    }
     if(n.type==='CallExpr' && byName.has(n.callee)) {
       if(!fnCosts.has(n.callee)) fnCosts.set(n.callee,cost(byName.get(n.callee).body));
       return max(cost(n.args),fnCosts.get(n.callee));
@@ -160,8 +171,8 @@ export function analyzeCustom({ code, lang, inputKind, ast, error }) {
   const format = (l,g)=>'O('+([l===1?'n':l>1?'n^'+l:'',g===1?'log n':g>1?'(log n)^'+g:''].filter(Boolean).join(' · ')||'1')+')';
   return {
     time:format(l,g),space,
-    timeWhy:loops.length ? [...new Set(reasons)].join(' ')+' Nested loops multiply bounds; consecutive blocks use the largest growth rate.'+(callsUserFunction?' User-defined function bodies are included at their call sites.':'') : maxAllocation ? 'Initializing an input-dependent array requires work proportional to its size.' : 'No input-dependent loops or allocations were detected in reachable code. A fixed number of scalar operations is executed.',
-    spaceWhy,status:'Structural estimate',
+    timeWhy:libraryCalls.length ? 'Includes the work of supported library functions: scans/copies take linear time; the built-in merge sort takes O(n log n). Loop and function-call costs are combined using structural bounds.' : loops.length ? [...new Set(reasons)].join(' ')+' Nested loops multiply bounds; consecutive blocks use the largest growth rate.'+(callsUserFunction?' User-defined function bodies are included at their call sites.':'') : maxAllocation ? 'Initializing an input-dependent array requires work proportional to its size.' : 'No input-dependent loops or allocations were detected in reachable code. A fixed number of scalar operations is executed.',
+    spaceWhy:copyMethods||growingMethods?'List creation, merge-sort workspace or list growth uses input-dependent storage; peak size assumes O(n) elements unless another allocation dominates. '+spaceWhy:spaceWhy,status:'Structural estimate',
     assumptions:'Conditional upper-growth estimate: n denotes the largest input-dependent bound (for an array-processing function, its argument length, even when the demonstration passes a literal array). Assumes loop bounds scale no faster than n, progress is not changed by the body, fixed-width scalar operations, constant-cost helpers and terminating execution. Verify data-dependent behavior and output costs.',
   };
 }

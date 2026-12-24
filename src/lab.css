@@ -380,3 +380,44 @@ body.bg-slate-950 { background:#070c18; }
   .operation-state { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .operation-equations code { font-size: 12px; }
 }
+
+/* V5.2 — viewport controls have their own bounded layout, including touch. */
+.stage, .visual-observatory, .canvas-host { min-width: 0; max-width: 100%; }
+.visual-observatory { overflow: hidden; }
+.view-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.view-label { min-width: 0; white-space: nowrap; }
+.view-actions > .icon-button { flex: 0 0 38px; width: 38px; }
+.view-actions > .touch-orbit {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 auto; width: auto; min-width: 0; min-height: 38px;
+  padding: 6px 11px; white-space: nowrap; gap: 6px; border-radius: 8px;
+  font-size: 12px; font-weight: 600; color: #d5e8f1;
+}
+.view-actions > .touch-orbit[aria-pressed=true] { background: #204c5b; border-color: #79e7e4; color: #d6ffff; }
+.view-operation-badge { position: absolute; z-index: 4; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); text-align: center; overflow-wrap: anywhere; padding: 5px 12px; border: 1px solid #e9b65866; background: #080f1fe8; color: #ffd990; border-radius: 10px; font: 600 12px/1.4 ui-monospace,monospace; pointer-events: none; }
+@media (max-width: 880px), (pointer: coarse) {
+  .visual-observatory { display: flex; flex-direction: column; }
+  .visual-observatory .view-toolbar, .visual-observatory .view-footer {
+    position: relative; inset: auto; min-width: 0; width: 100%; box-sizing: border-box;
+    padding: 10px 12px; flex-wrap: wrap; gap: 8px; pointer-events: auto;
+  }
+  .visual-observatory .view-toolbar { background: #0a1423b0; }
+  .visual-observatory .view-label { flex: 1 1 auto; font-size: 13px; }
+  .view-actions { max-width: 100%; margin-left: auto; gap: 5px; }
+  .view-actions > .icon-button { min-height: 42px; width: 42px; flex-basis: 42px; }
+  .view-actions > .touch-orbit { min-height: 42px; padding: 5px 9px; }
+  .visual-observatory .canvas-host { flex: none; height: clamp(250px, 68vw, 420px); }
+  .visual-observatory .canvas-host canvas { display: block; max-width: 100%; }
+  .visual-observatory .view-footer { justify-content: center; background:#0b1726b3; }
+  .visual-observatory .view-footer:empty { display: none; }
+  .visual-observatory .hint { display: flex; margin: 0; font-size: 11px; text-align: center; }
+  .visual-observatory .legend { justify-content: center; }
+  .visual-observatory .numeric-scene-caption { position: relative; inset: auto; padding: 6px 12px; overflow-wrap: anywhere; }
+  .visual-observatory .view-operation-badge { position: relative; inset: auto; transform: none; align-self: center; margin: 0 12px 12px; }
+}
+@media (max-width: 420px) {
+  .visual-observatory .view-toolbar { padding-inline: 9px; }
+  .view-actions > .touch-orbit { font-size: 11px; padding-inline: 7px; }
+  .view-actions > .icon-button { width: 38px; flex-basis: 38px; }
+  .view-label svg { width: 15px; }
+}

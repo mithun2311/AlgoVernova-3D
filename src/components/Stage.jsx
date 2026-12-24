@@ -20,17 +20,18 @@ function formatOpLabel(step, isLast, title) {
 
 export default function Stage({ step, prev, skin, stepKey, title, group, kind, isLast, isSleeping = false, wide, onExpand, stepDuration }) {
   const [resetNonce, setResetNonce] = useState(0);
-  const [touch, setTouch] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
+  const [touch, setTouch] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse), (max-width: 880px)').matches);
   const [touchOrbit, setTouchOrbit] = useState(false);
   useEffect(() => {
-    const query = matchMedia('(pointer: coarse)');
+    const query = matchMedia('(pointer: coarse), (max-width: 880px)');
     const update = () => { setTouch(query.matches); setTouchOrbit(false); };
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
   const orbitEnabled = !touch || touchOrbit;
   const digit = step.number ? numberVisual(step, prev) : null;
-  const arrayStep = digit ? digit.stage : step;
+  const resultInfo = step.returnInfo || step.resultRegisters?.at(-1);
+  const arrayStep = digit ? {...digit.stage,returnInfo:step.returnInfo,resultRegisters:step.resultRegisters} : !step.arr && !step.graph && resultInfo ? {...step,arr:[],active:[],swap:[],sorted:[],labels:{}} : step;
   const isMatrix = !digit && step.matrix?.stage;
   const themeKind = digit ? 'number' : step.graph ? 'graph' : isMatrix ? 'matrix' : kind === 'none' && step.arrayTrace ? 'array' : kind;
   const opBadge = digit || step.arrayTrace ? '' : formatOpLabel(step, isLast, title);
@@ -47,10 +48,10 @@ export default function Stage({ step, prev, skin, stepKey, title, group, kind, i
           <ProgramAtmosphere name={title} group={group} kind={themeKind} className="viewport-atmosphere"/>
           <div className="view-toolbar">
             <div className="view-label"><Icon name="cube" size={18}/>{digit ? '3D digit view' : '3D View'}</div>
-            <div className="flex gap-1">
+            <div className="view-actions">
               {touch && (step.graph || arrayStep.arr) && (
-                <button type="button" className="icon-button touch-orbit" aria-pressed={touchOrbit}
-                  onClick={() => setTouchOrbit(v => !v)}><Icon name="orbit" size={16}/>{touchOrbit ? 'Scroll page' : 'Rotate 3D'}</button>
+                <button type="button" className="touch-orbit" aria-label={touchOrbit ? "Enable page scrolling" : "Enable 3D rotation"} aria-pressed={touchOrbit}
+                  onClick={() => setTouchOrbit(v => !v)}><Icon name="orbit" size={16}/><span>{touchOrbit ? 'Scroll page' : 'Rotate 3D'}</span></button>
               )}
               <button type="button" className="icon-button" title="Reset 3D view" aria-label="Reset 3D view"
                 onClick={() => setResetNonce(n => n + 1)}><Icon name="reset" /></button>
@@ -79,10 +80,15 @@ export default function Stage({ step, prev, skin, stepKey, title, group, kind, i
             </div>}
             {!digit && !opBadge && (step.graph || arrayStep.arr) && <span className="hint"><Icon name="orbit" size={16}/>{touch ? (touchOrbit ? 'Drag to rotate · Pinch to zoom' : 'Use Rotate 3D to interact') : 'Drag to orbit · Scroll to zoom'}</span>}
           </div>
-          {opBadge && <div className="pointer-events-none absolute z-10 bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-amber-400/40 bg-slate-950/85 px-4 py-1 font-mono text-sm font-bold tracking-wide text-amber-300 shadow-lg backdrop-blur">{opBadge}</div>}
+          {opBadge && <div className="view-operation-badge">{opBadge}</div>}
         </div>
       )}
-      <ResultRegister info={step.returnInfo} final={isLast}/>
+      {isMatrix && resultInfo && <div className="matrix-result-view">
+        <Suspense fallback={<div role="status">Loading result block…</div>}>
+          <ArrayStage3D orbitEnabled={false} stepKey={stepKey} step={{arr:[],labels:{},active:[],swap:[],sorted:[],resultRegisters:[resultInfo]}} skin={{id:'exam'}} isLast={isLast} resetNonce={resetNonce} compact/>
+        </Suspense>
+      </div>}
+      <ResultRegister info={resultInfo} final={isLast}/>
       {digit && <div className="numeric-register-detail"><h3>Digit registers and calculations</h3>
         <NumberTrace step={step} prev={prev} digitMode={/reverse.?number|digit.?sum|sum.?of.?digits|sum.?digits|digit.?stats|reversed_number|\breverse\b/i.test(title || '')}/>
       </div>}

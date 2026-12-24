@@ -23,14 +23,14 @@ def material(name, rgb, metal=0, rough=.4, emission=0):
         b.inputs['Emission Strength'].default_value=emission
     m.diffuse_color=(*rgb,1)
     return m
-titanium=material('satin titanium',(.38,.43,.47),.86,.29)
-light=material('ceramic armor',(.64,.69,.71),.54,.32)
-dark=material('graphite steel',(.043,.061,.077),.78,.38)
+titanium=material('satin titanium',(.37,.62,.76),.68,.25)
+light=material('ceramic armor',(.90,.94,.96),.38,.23)
+dark=material('graphite steel',(.028,.087,.13),.58,.33)
 rubber=material('joint seals',(.017,.022,.027),.05,.65)
-copper=material('anodized copper',(.43,.19,.075),.82,.29)
+copper=material('anodized copper',(.94,.30,.035),.44,.26)
 chrome=material('machined piston',(.6,.69,.74),.96,.19)
 glass=material('optical glass',(.012,.05,.064),.65,.18)
-cyan=material('magnetic status light',(.025,.68,.53),.1,.24,3)
+cyan=material('magnetic status light',(.02,.94,.89),.1,.21,4)
 white=material('optic emitter',(.31,.9,1),.05,.18,4)
 parts={}
 def part(name, world):
@@ -98,6 +98,11 @@ for s in (-1,1):
         box(b,(s*.263,y,.063),(.047,.022,.145),copper,.004)
     rod(b,(s*.13,-.22,-.09),(s*.105,-.355,-.09),.027,chrome)
     for x,y in [(s*.20,.215),(s*.20,-.005),(s*.15,-.19)]:bolt(b,(x,y,.205))
+# Distinctive power winglets and twin energy conduits; not a generic toy robot.
+for s in (-1,1):
+    armor(b,(s*.28,.14,-.15),[(-.058,-.16),(.075,-.12),(.10,.11),(.01,.22),(-.06,.09)],.105,copper,.012)
+    rod(b,(s*.19,-.22,-.21),(s*.24,.22,-.21),.023,cyan)
+    box(b,(s*.24,.29,-.12),(.11,.035,.16),light,.008)
 box(b,(0,.305,0),(.20,.10,.21),dark,.015)
 cylinder(b,(0,.385,0),.078,.084,chrome)
 cylinder(b,(0,.04,.225),.115,.05,dark,(0,0,1))

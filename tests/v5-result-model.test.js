@@ -37,7 +37,7 @@ test('return metadata handles zero, false, expressions, arbitrary names and nest
   const nested=run('def a(x):\n    return x + 2\ndef b(x):\n    return a(x) * 3\nscore = b(4)');
   assert.equal(nested.at(-1).returnInfo.value,18);
   assert.equal(nested.at(-1).returnInfo.name,'score');
-  assert.equal(run('result = 123\nprint(result)').at(-1).returnInfo,undefined);
+  assert.deepEqual(run('result = 123\nprint(result)').at(-1).returnInfo,{name:'Printed output',kind:'printed',value:123});
   const overwritten=run('def f(x):\n    return x\ny = f(3)\ny = 4').at(-1);
   assert.equal(overwritten.returnInfo.kind,'historical');
   assert.equal(overwritten.returnInfo.value,3);

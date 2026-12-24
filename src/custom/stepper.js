@@ -21,7 +21,7 @@ class BreakSignal {}
 class ContinueSignal {}
 
 function toBool(v) {
-  return Boolean(v);
+  return Array.isArray(v)?v.length>0:Boolean(v);
 }
 
 function fmtShort(v) {
@@ -53,11 +53,36 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   let graphCtx = null;
   let grid = parsedInput.matrix;
   let output = '';
+  const rawInputLines=String(inputText||'').split(/\r?\n/);
+  let inputCursor=0;
   // Capture real return events, never infer results from a variable's name.
   const copyValue = v => Array.isArray(v) ? v.map(copyValue) : v;
   const returnsByCall = new WeakMap();
   let lastRootReturn = null;
   let lastRootBinding = null;
+  let lastPrinted = null;
+  const computedScopes = new WeakMap();
+  const compoundTargets=new Set();
+  function scan(node){
+    if(!node||typeof node!=='object')return;
+    if(node.type==='Assign'&&node.op!=='='&&node.target?.type==='Ident')compoundTargets.add(node.target.name);
+    for(const child of Object.values(node))scan(child);
+  }
+  scan(ast);
+  function computed(name,value,expr,op='='){
+    const scope=lookupScope(name) || activeScope();
+    let map=computedScopes.get(scope);
+    const prior=map?.has(name);
+    const calculating=compoundTargets.has(name)||expr?.type==='BinaryExpr'||expr?.type==='CallExpr'||expr?.type==='IndexExpr'||op!=='=';
+    if((prior||calculating) && (Number.isFinite(value)||typeof value==='boolean'||typeof value==='string'||(Array.isArray(value)&&value.length<=60))) {
+      if(!map){map=new Map();computedScopes.set(scope,map);}
+      map.delete(name);map.set(name,{name,value:copyValue(value),kind:'computed',functionName:currentFunction()});
+    }else if(prior)map.delete(name);
+  }
+  function currentRegisters(){
+    const scope=activeScope(), m=computedScopes.get(scope);
+    return m ? [...m.values()].slice(-3).map(info=>({...info,value:copyValue(info.value)})) : [];
+  }
   const currentFunction = () => callStack.at(-1)?.split('(')[0] || null;
   function bindReturn(expr, name, value) {
     const info = expr?.type === 'CallExpr' ? returnsByCall.get(expr) : null;
@@ -136,8 +161,8 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
 
   function getVar(line, name) {
     const sc = lookupScope(name);
-    if (!sc) {
-      throw new CustomCodeError(line, `Variable "${name}" is used before being defined.`, 'Runtime Error');
+    if (!sc || sc.get(name)===undefined) {
+      throw new CustomCodeError(line, `Variable "${name}" is used before being defined. Initialize it before reading or updating it (for example, ${name} = 0 for a sum).`, 'Runtime Error');
     }
     return sc.get(name);
   }
@@ -153,7 +178,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   }
 
   function collectVars() {
-    const out = {};
+    const out = Object.create(null);
     const mergeScope = (sc) => {
       for (const [k, v] of sc.entries()) {
         if (Array.isArray(v)) {
@@ -247,6 +272,8 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     snapshot.line = line;
     if (output) { snapshot.output = output; output = ''; }
     snapshot.arithmetic = [...arithmetic];
+    snapshot.resultRegisters = currentRegisters();
+    if (extra.register) snapshot.resultRegisters = [extra.register];
     if (extra.returnInfo) snapshot.returnInfo = { ...extra.returnInfo, value: copyValue(extra.returnInfo.value) };
     if (primaryArr && !graphCtx && !grid) {
       const scalarChanges = Object.entries(vars)
@@ -265,7 +292,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       snapshot.labels = Object.fromEntries(Object.entries(vars).filter(([, value]) => Number.isFinite(value)).slice(0, 8).map(([name, value], index) => [index, name + ': ' + value]));
     }
     if (inputKind === 'number') {
-      snapshot.number = { input: parsedInput.n, result: extra.result };
+      snapshot.number = { input: parsedInput.n, result: extra.result ?? extra.returnInfo?.value };
     }
   }
 
@@ -279,6 +306,19 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
 
   function calculate(line, operator, left, right) {
     let result;
+    if(lang==='py'&&operator==='+'&&Array.isArray(left)&&Array.isArray(right)){
+      if(left.length+right.length>60)throw new CustomCodeError(line,'List limit is 60 elements.','Runtime Error');
+      return left.concat(right);
+    }
+    if(operator==='+'&&((lang==='py'&&typeof left==='string'&&typeof right==='string')||(lang==='java'&&(typeof left==='string'||typeof right==='string')))){
+      left=String(left);right=String(right);
+      if(left.length+right.length>4000)throw new CustomCodeError(line,'String limit is 4000 characters.','Runtime Error');
+      return left+right;
+    }
+    if(![left,right].every(v=>typeof v==='boolean'||Number.isFinite(v))){
+      throw new CustomCodeError(line,`Invalid operands for ${operator}.`,'Runtime Error');
+    }
+    left=Number(left);right=Number(right);
     if (operator === '+') result = left + right;
     else if (operator === '-') result = left - right;
     else if (operator === '*') result = left * right;
@@ -293,6 +333,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       } else if (operator === '//') result = Math.floor(left / right);
       else result = lang === 'py' ? left / right : Math.trunc(left / right);
     }
+    if(!Number.isFinite(result) || Number.isInteger(result)&&!Number.isSafeInteger(result))throw new CustomCodeError(line,'Numeric result exceeds supported precision.','Runtime Error');
     if (Object.is(result, -0)) result = 0;
     if ([left, right, result].every(Number.isFinite)) {
       arithmetic.push({ operator, left, right, result, integerDivision: operator === '//' || (operator === '/' && lang !== 'py') });
@@ -306,6 +347,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         return node.value;
 
       case 'ArrayLiteral':
+        if(node.elements.length>60)throw new CustomCodeError(node.line,'Array/list limit is 60 elements.','Runtime Error');
         return node.elements.map((el) => evalExpr(el));
 
       case 'NewArray': {
@@ -336,7 +378,8 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
 
       case 'IndexExpr': {
         const obj = evalExpr(node.object);
-        const idx = evalExpr(node.index);
+        let idx = evalExpr(node.index);
+        if(lang==='py'&&Array.isArray(obj)&&Number.isInteger(idx)&&idx<0)idx+=obj.length;
         if (!Array.isArray(obj)) {
           throw new CustomCodeError(node.line, 'Indexing "[...]" can only be used on an array.', 'Runtime Error');
         }
@@ -437,8 +480,74 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   function evalCall(node) {
     const args = node.args.map((a) => evalExpr(a));
     const name = node.callee;
+    const fail = message => { throw new CustomCodeError(node.line,message,'Runtime Error'); };
+    const list = (v,label=name) => {
+      if(!Array.isArray(v))fail(label+' expects a list or array.');
+      return v;
+    };
+    const numeric = (values,label=name) => {
+      if (!values.every(v=>Number.isFinite(v)||typeof v==='boolean')) fail(label+' expects numeric values.');
+      return values.map(Number);
+    };
+    const contains=(value,target,seen=new Set())=>{if(value===target)return true;if(!Array.isArray(value)||seen.has(value))return false;seen.add(value);return value.some(v=>contains(v,target,seen));};
+    const limit = (v) => {if(v.length>60)fail('List limit is 60 elements in the visual interpreter.');return v;};
+    const sorted = values => {
+      // Stable merge sort gives a known O(n log n) implementation bound.
+      if(values.length<2)return values.slice();
+      const mid=values.length>>1,a=sorted(values.slice(0,mid)),b=sorted(values.slice(mid));
+      let i=0,j=0;const out=[];
+      while(i<a.length&&j<b.length)out.push(a[i]<=b[j]?a[i++]:b[j++]);
+      return out.concat(a.slice(i),b.slice(j));
+    };
+    if(lang==='py'&&name==='sum'){
+      if(args.length<1||args.length>2)fail('sum() expects an iterable and optional start value.');
+      const a=list(args[0]), values=numeric(a), start=args.length===2?numeric([args[1]])[0]:0;
+      let total=start;
+      for(let i=0;i<values.length;i++){
+        resetStepTrackers();if(a===primaryArr)stepReads.push(i);
+        total=calculate(node.line,'+',total,values[i]);
+        record('builtin',node.line,`sum(): add element ${i}; running total = ${total}.`,{register:{name:'sum()',value:total,kind:'computed'}});
+      }
+      return total;
+    }
+    if(lang==='py'&&name==='range'){
+      if(args.length<1||args.length>3||!args.every(Number.isInteger))fail('range() requires one to three integer arguments.');
+      const [start,stop,step]=args.length===1?[0,args[0],1]:[args[0],args[1],args[2]??1];
+      if(!step)fail('range() step cannot be zero.');
+      const out=[];for(let i=start;step>0?i<stop:i>stop;i+=step){out.push(i);limit(out);}return out;
+    }
+    if(lang==='py'&&['sorted','reversed','list','any','all'].includes(name)){
+      if(name==='list'&&!args.length)return [];
+      if(args.length!==1)fail(name+'() expects one argument.');
+      const a=list(args[0]);
+      if(name==='sorted')return sorted(numeric(a));
+      if(name==='reversed')return a.slice().reverse();
+      if(name==='any')return a.some(toBool);
+      if(name==='all')return a.every(toBool);
+      return limit(a.slice());
+    }
+    if(['Arrays.sort','Arrays.fill'].includes(name)){
+      if(args.length!==(name==='Arrays.sort'?1:2))fail(name+' has an invalid argument count.');
+      const a=list(args[0]);if(name==='Arrays.sort')a.splice(0,a.length,...sorted(numeric(a)));else a.fill(args[1]);
+      return undefined;
+    }
+    if(lang==='py'&&/^[A-Za-z_]\w*\.(append|extend|pop|reverse|sort|count|index|clear|copy)$/.test(name)){
+      const [variable,method]=name.split('.'),a=list(getVar(node.line,variable),name);
+      if(['append','extend','count','index'].includes(method)&&args.length!==1)fail(name+' expects one argument.');
+      if(['reverse','sort','clear','copy'].includes(method)&&args.length)fail(name+' does not accept arguments in this interpreter.');
+      if(method==='append'){if(contains(args[0],a))fail('Recursive list references are unsupported.');limit([...a,args[0]]);a.push(args[0]);watchArray(variable,a);return undefined;}
+      if(method==='extend'){const b=list(args[0]);if(b.some(v=>contains(v,a)))fail('Recursive list references are unsupported.');limit([...a,...b]);a.push(...b);watchArray(variable,a);return undefined;}
+      if(method==='pop'){if(args.length>1)fail('pop() expects at most one argument.');let i=args[0]??-1;if(i<0)i+=a.length;if(!Number.isInteger(i)||i<0||i>=a.length)fail('pop index out of range.');return a.splice(i,1)[0];}
+      if(method==='sort'){a.splice(0,a.length,...sorted(numeric(a)));return undefined;}
+      if(method==='reverse'){a.reverse();return undefined;}
+      if(method==='clear'){a.length=0;return undefined;}
+      if(method==='copy')return a.slice();
+      if(method==='count')return a.filter(v=>v===args[0]).length;
+      const i=a.indexOf(args[0]);if(i<0)fail('Value is not in list.');return i;
+    }
 
     if (name === 'print' || name === 'System.out.print' || name === 'System.out.println') {
+      if(args.length===1)lastPrinted={name:'Printed output',value:copyValue(args[0]),kind:'printed'};
       output += args.map(fmtShort).join(' ') + (name === 'System.out.print' ? '' : '\n');
       return undefined;
     }
@@ -450,25 +559,40 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       return message.length;
     }
     if (name === 'len') {
-      if (args.length !== 1 || !Array.isArray(args[0])) {
+      if (args.length !== 1 || (!Array.isArray(args[0])&&typeof args[0]!=='string')) {
         throw new CustomCodeError(node.line, 'len() expects a single list/array argument.', 'Runtime Error');
       }
       return args[0].length;
     }
     if (name === 'min' || name === 'Math.min') {
       if (args.length < 1) throw new CustomCodeError(node.line, `${name}() needs at least 1 argument.`, 'Runtime Error');
-      return Math.min(...args);
+      const values=numeric(args.length===1&&Array.isArray(args[0])?args[0]:args);if(!values.length)fail('min() argument is empty.');return Math.min(...values);
     }
     if (name === 'max' || name === 'Math.max') {
       if (args.length < 1) throw new CustomCodeError(node.line, `${name}() needs at least 1 argument.`, 'Runtime Error');
-      return Math.max(...args);
+      const values=numeric(args.length===1&&Array.isArray(args[0])?args[0]:args);if(!values.length)fail('max() argument is empty.');return Math.max(...values);
     }
     if (name === 'abs' || name === 'Math.abs') {
       if (args.length !== 1) throw new CustomCodeError(node.line, `${name}() expects 1 argument.`, 'Runtime Error');
       return Math.abs(args[0]);
     }
-    if (name === 'int') return Math.trunc(Number(args[0] || 0));
-    if (name === 'bool') return Boolean(args[0]);
+    if (name === 'int'||name==='float'){
+      if(args.length>1)fail(name+'() expects at most one argument.');
+      const v=args.length?args[0]:0;
+      if(!(Number.isFinite(v)||typeof v==='boolean'||typeof v==='string'&&v.trim()!==''))fail('Invalid value for '+name+'().');
+      if(name==='int'&&typeof v==='string'&&!/^[+-]?\d+$/.test(v.trim()))fail('Invalid integer literal.');
+      const result=Number(v);if(!Number.isFinite(result)||Number.isInteger(result)&&!Number.isSafeInteger(result))fail('Invalid or unsupported numeric value.');
+      return name==='int'?Math.trunc(result):result;
+    }
+    if(name==='str'){if(args.length>1)fail('str() expects at most one argument.');return args.length?fmtShort(args[0]):'';}
+    if(name==='bool'){if(args.length>1)fail('bool() expects at most one argument.');return toBool(args[0]);}
+    if(name==='pow'){if(args.length!==2)fail('pow() expects two arguments in this interpreter.');const [a,b]=numeric(args);const v=a**b;if(!Number.isFinite(v)||Number.isInteger(v)&&!Number.isSafeInteger(v))fail('Power result exceeds supported precision.');return v;}
+    if(name==='input'){
+      if(args.length>1)fail('input() expects at most one prompt.');
+      if(inputKind==='none'||inputCursor>=rawInputLines.length||!String(inputText||'').trim())fail('No input available. Select Test Input and enter the required value before running.');
+      if(args.length)output+=fmtShort(args[0]);
+      return rawInputLines[inputCursor++];
+    }
 
     const fn = funcs.get(name);
     if (!fn) {
@@ -485,7 +609,17 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         'Runtime Error'
       );
     }
+    if(argVals.length!==fn.params.length)throw new CustomCodeError(callLine,`Function ${fn.name} expects ${fn.params.length} argument(s), got ${argVals.length}.`,'Runtime Error');
     const local = new Map();
+    if(lang==='py'){
+      const locals=(node)=>{
+        if(!node||typeof node!=='object')return;
+        if(node.type==='Assign'&&node.target?.type==='Ident')local.set(node.target.name,undefined);
+        if(node.type==='TupleAssign')for(const t of node.targets||[])if(t.type==='Ident')local.set(t.name,undefined);
+        if(node.type==='RangeForStmt'||node.type==='ForEachStmt')local.set(node.variable,undefined);
+        for(const value of Object.values(node))locals(value);
+      };locals(fn.body);
+    }
     const labelArgs = [];
     fn.params.forEach((p, idx) => {
       const val = idx < argVals.length ? argVals[idx] : 0;
@@ -534,14 +668,17 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
 
   function assignTarget(line, target, op, val, source) {
     if (target.type === 'Ident') {
+      if(lang!=='py'&&!lookupScope(target.name))throw new CustomCodeError(line,`Variable "${target.name}" has not been declared.`,'Runtime Error');
       const next = op === '=' ? val : applyCompound(line, getVar(line, target.name), op, val);
       setVar(target.name, next, false);
       watchArray(target.name, next);
+      computed(target.name,next,source,op);
       return { desc: `${target.name} = ${fmtShort(next)}`, swapIndices: null };
     }
     if (target.type === 'IndexExpr') {
       const obj = evalExpr(target.object);
-      const idx = evalExpr(target.index);
+      let idx = evalExpr(target.index);
+      if(lang==='py'&&Array.isArray(obj)&&Number.isInteger(idx)&&idx<0)idx+=obj.length;
       if (!Array.isArray(obj)) {
         throw new CustomCodeError(line, 'Indexed assignment requires an array.', 'Runtime Error');
       }
@@ -634,9 +771,10 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
           watchArray(stmt.name, arrVal);
           record('init', stmt.line, `Declare array ${stmt.name} = [${arrVal.join(', ')}].`, {returnInfo:bindReturn(stmt.init, stmt.name, arrVal)});
         } else {
-          const val = stmt.init ? evalExpr(stmt.init) : 0;
+          const val = stmt.init ? evalExpr(stmt.init) : frameStack.length ? undefined : 0;
           setVar(stmt.name, val, true);
           watchArray(stmt.name, val);
+          computed(stmt.name,val,stmt.init);
           // Track temp copy from primary array (e.g. int t = a[j];) for swap detection
           if (
             stmt.init &&
@@ -647,7 +785,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
           ) {
             pendingTemp = { varName: stmt.name, index: stepReads[0], value: val };
           }
-          record('init', stmt.line, `${stmt.name} = ${fmtShort(val)}.`, {returnInfo:bindReturn(stmt.init, stmt.name, val)});
+          record('init', stmt.line, val===undefined?`Declare ${stmt.name} without initialization.`:`${stmt.name} = ${fmtShort(val)}.`, {returnInfo:bindReturn(stmt.init, stmt.name, val)});
         }
         return;
       }
@@ -788,6 +926,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         } else {
           [start, stop, step] = args;
         }
+        if(![start,stop,step].every(Number.isInteger))throw new CustomCodeError(stmt.line,'range() arguments must be integers.','Runtime Error');
         if (step === 0) {
           throw new CustomCodeError(stmt.line, 'range() step argument must not be zero.', 'Runtime Error');
         }
@@ -906,7 +1045,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       : 'Finished execution.';
   record('done', lastLine, doneNote, {
     result: finalResult,
-    returnInfo: finalInfo,
+    returnInfo: finalInfo || lastPrinted,
     sorted: [],
     doneLabel: finalResult !== undefined ? String(finalResult) : 'done!',
   });

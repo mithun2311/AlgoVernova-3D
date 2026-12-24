@@ -259,9 +259,13 @@ export function tokenize(source, lang) {
         col++;
       }
       if (src[i] === '.' && /[0-9]/.test(src[i + 1] || '')) {
-        throw new CustomCodeError(line, 'Floating-point numbers are not supported. Use whole integers instead.', 'Unsupported Construct');
+        if(lang!=='py')throw new CustomCodeError(line, 'Floating-point numbers are not supported for C/Java in this visual interpreter.', 'Unsupported Construct');
+        numStr+=src[i++];col++;
+        while(i<src.length&&/[0-9]/.test(src[i])){numStr+=src[i++];col++;}
       }
-      push('NUMBER', parseInt(numStr, 10), line, startCol);
+      const value=Number(numStr);
+      if(!Number.isFinite(value)||Number.isInteger(value)&&!Number.isSafeInteger(value))throw new CustomCodeError(line,'Number exceeds safe numeric precision in this interpreter.','Runtime Error');
+      push('NUMBER', value, line, startCol);
       continue;
     }
 

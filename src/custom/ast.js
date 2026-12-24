@@ -52,8 +52,8 @@ export const AST = {
 export const DOCUMENTED_SUBSET = [
   {
     title: 'Types & Variables',
-    supported: 'Whole integers (int, long, boolean/bool in C/Java; ints & bools in Python), 1D & 2D integer arrays (int a[], int[] a, new int[n], int a[3][4], new int[r][c], [0] * n, [[1, 2], [3, 4]]).',
-    rejected: 'Floating-point numbers (float, double), char declarations, pointers (*, &, ->, malloc/free), object instances and structs.',
+    supported: 'Whole integers (int, long, boolean/bool in C/Java; ints, finite decimals & bools in Python), 1D & 2D integer arrays (int a[], int[] a, new int[n], int a[3][4], new int[r][c], [0] * n, [[1, 2], [3, 4]]).',
+    rejected: 'C/Java floating-point declarations (float, double), char declarations, pointers (*, &, ->, malloc/free), object instances and structs.',
   },
   {
     title: 'Control Flow',
@@ -62,8 +62,8 @@ export const DOCUMENTED_SUBSET = [
   },
   {
     title: 'Functions & Recursion',
-    supported: 'Standalone functions, recursion, and a single Java class wrapper with main. Output supports Python print, Java System.out.print and println, and C printf with %d, %i, %s and %%.',
-    rejected: 'General imports, external libraries, interactive console input, and file or network I/O. Supply function arguments from Test Input.',
+    supported: 'Standalone functions, recursion, a single Java class wrapper with main, and Python sum, min, max, sorted, reversed, list, range, any/all, append, extend, pop, sort, reverse, copy, count, index and clear. Java Arrays.sort and Arrays.fill. Output supports Python print, Java System.out.print and println, and C printf with %d, %i, %s and %%.',
+    rejected: 'General imports, external libraries, interactive console input (Python input() reads the supplied Test Input instead), and file or network I/O. Supply function arguments from Test Input.',
   },
   {
     title: 'Swaps & Expressions',

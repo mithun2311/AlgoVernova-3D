@@ -209,3 +209,44 @@ export function poseMagnoGrip(robot,{grip=0,lift=0,slide=0,progress=0,hasSecond=
   robot.legL.hip.rotation.x=robot.legR.hip.rotation.x=-.045*grip;
   robot.legL.knee.rotation.x=robot.legR.knee.rotation.x=.09*grip;
 }
+
+// Two-link reach in the body coordinate frame, using the existing shoulder and
+// elbow pivots. The clamp anchor follows the near face of the carried value.
+function aimClamp(robot,arm,target,weight,side) {
+  robot.root.updateMatrixWorld(true);
+  const local=robot.body.worldToLocal(target.clone());
+  const start=arm.shoulder.position.clone(), delta=local.clone().sub(start);
+  const l1=Math.abs(arm.elbow.position.y),l2=Math.abs(arm.hand.position.y)+.095;
+  const d=THREE.MathUtils.clamp(delta.length(),.08,l1+l2-.002);
+  const unit=delta.normalize();
+  const bend=new THREE.Vector3(side*.78,-.45,.12);
+  bend.addScaledVector(unit,-bend.dot(unit)).normalize();
+  const along=(l1*l1-l2*l2+d*d)/(2*d);
+  const off=Math.sqrt(Math.max(0,l1*l1-along*along));
+  const elbow=unit.clone().multiplyScalar(along).addScaledVector(bend,off);
+  const down=new THREE.Vector3(0,-1,0);
+  const shoulderQ=new THREE.Quaternion().setFromUnitVectors(down,elbow.clone().normalize());
+  const elbowDir=unit.clone().multiplyScalar(d).sub(elbow).normalize().applyQuaternion(shoulderQ.clone().invert());
+  const elbowQ=new THREE.Quaternion().setFromUnitVectors(down,elbowDir);
+  arm.shoulder.quaternion.slerp(shoulderQ,weight);
+  arm.elbow.quaternion.slerp(elbowQ,weight);
+}
+export function carryMagnoGrip(robot,block,{width=.8,height=1.5,grip=0,lift=0,slide=0,dt=1/60,time=0}={}){
+  const front=block.z+width*.5;
+  const at=new THREE.Vector3(block.x,.025,front+.38*robot.root.scale.x);
+  walkRobot(robot,at,{dt,time,active:true,working:true});
+  const lock=THREE.MathUtils.smoothstep(grip,.20,.85);
+  const targetY=THREE.MathUtils.clamp(block.y+height*.46,block.y+.11,block.y+Math.max(.12,height-.10));
+  const floorBody=at.y+1.23*robot.root.scale.x;
+  // A low block requires a modest crouch rather than an arm aimed at empty air.
+  const crouch=Math.max(0,Math.min(.19,(floorBody-.27-targetY)))*lock;
+  robot.root.position.x=THREE.MathUtils.lerp(robot.root.position.x,at.x,lock);
+  robot.root.position.z=THREE.MathUtils.lerp(robot.root.position.z,at.z,lock);
+  robot.root.position.y=THREE.MathUtils.lerp(robot.root.position.y,floorBody-crouch,lock);
+  poseMagnoGrip(robot,{grip,lift,slide,hasSecond:false,heading:Math.PI});
+  robot.legL.knee.rotation.x+=crouch*.8;robot.legR.knee.rotation.x+=crouch*.8;
+  for(const [arm,side] of [[robot.leftArm,-1],[robot.rightArm,1]]){
+    const target=new THREE.Vector3(block.x-side*Math.min(.29,width*.36),targetY,front+.025);
+    aimClamp(robot,arm,target,lock,side);
+  }
+}

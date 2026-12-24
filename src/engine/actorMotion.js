@@ -77,11 +77,11 @@ export function blockPose(id,p,{sourceX,targetX,width=.8,primary=true,kind='swap
     case 'robot':
       return {x,y:q.lift*(primary ? .85 : 1.12),z:direction*span*arc,rx:0,ry:direction*.12*arc,rz:0,cocoon:0,flash:q.grip};
     case 'cat':
-      // A brisk paw swat followed by a small tipping recovery on the platform.
+      // A low paw-guided slide with a small tipping recovery.
       return {x,y:primary ? .07*arc : .12*arc,z:direction*span*arc,rx:0,ry:direction*.24*arc,rz:direction*.18*arc*Math.sin(q.slide*7),cocoon:0,flash:q.impact};
     case 'puppy':
-      // The nose pushes the primary block; the other makes a soft fetch-hop.
-      return {x,y:primary?0:Math.pow(arc,1.4)*.86,z:direction*span*arc,rx:0,ry:0,rz:primary?0:direction*.10*arc,cocoon:0,flash:q.impact};
+      // The nose pushes the primary block while the second takes the opposing ground lane.
+      return {x,y:0,z:direction*span*arc,rx:0,ry:0,rz:0,cocoon:0,flash:q.impact};
     case 'spider':
       return {x,y:arc*(primary?1.12:.72),z:direction*span*arc,rx:0,ry:direction*.48*arc,rz:direction*.12*arc,cocoon:q.grip,flash:q.grip};
     default:

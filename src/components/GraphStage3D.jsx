@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import GraphStage from './GraphStage.jsx';
+import { createResultBlock3D, recordedResult } from './resultBlock3D.js';
 import { contactGlow, createFloor, disposeSceneObjects, observeViewport } from './studio.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  createSpiderMan3D,
+  createWebShift3D,
+  stopActorVisual,
   createCat3D,
   createPuppy3D,
   createExamCone3D,
@@ -135,6 +137,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
 
     const graphGroup = new THREE.Group();
     scene.add(graphGroup);
+    const resultBlock=createResultBlock3D();resultBlock.root.position.set(0,-.70,3.30);scene.add(resultBlock.root);
 
     // Only construct an actor when the student selects it.
     let cat, puppy, spider, robot;
@@ -200,7 +203,8 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
 
       g.nodes.forEach(n => {
         const x = ((n.x - W / 2) / W) * 11.6;
-        const z = ((n.y - H / 2) / H) * 6.7;
+        const reserve=Array.isArray(stateRef.current.step.resultRegisters);
+        const z = ((n.y - H / 2) / H) * (reserve?5.4:6.7) - (reserve?.55:0);
         const y = radius - 0.52;
         const pos = new THREE.Vector3(x, y, z);
         nodePositions.set(n.id, pos);
@@ -284,6 +288,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
       const { step: st, skin: sk } = stateRef.current;
 
       if (st && st.graph) {
+        resultBlock.update(recordedResult(st));
         const g = st.graph;
         if (g !== lastGraph) {
           buildGraph(g);
@@ -337,7 +342,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
         const hopPos = moving ? hop.from.clone().lerp(hop.to, he) : actPos ? actPos.clone() : null;
         const heading = moving ? Math.atan2(hop.to.x - hop.from.x, hop.to.z - hop.from.z) : null;
 
-        // ---- trail markers: web rings (Spider-Man), paw prints (Cat), buried bones (Dog) ----
+        // ---- trail markers: web rings (WebShift), paw prints (Cat), buried bones (Dog) ----
         if (markerSkin !== sk.id) {
           clearMarkers();
           markerSkin = sk.id;
@@ -376,8 +381,8 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
 
         if (sk.id === 'cat') cat ??= attach(createCat3D, 1.25);
         if (sk.id === 'puppy') puppy ??= attach(createPuppy3D, 1.1);
-        if (sk.id === 'spider') spider ??= attach(createSpiderMan3D, 0.85);
-        if (sk.id === 'robot') robot ??= attach(createRobot3D, 0.70);
+        if (sk.id === 'spider') spider ??= attach(createWebShift3D, 0.85);
+        if (sk.id === 'robot') robot ??= attach(createRobot3D, 1.00);
         if (spider) spider.root.visible = sk.id === 'spider';
         if (robot) robot.root.visible = sk.id === 'robot' && !!actPos;
         if (cat) cat.root.visible = sk.id === 'cat' && !!actPos;
@@ -471,6 +476,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
       cancelAnimationFrame(animId);
       observer.disconnect();
       stopRobotVisual(robot);
+      [cat,puppy,spider].forEach(stopActorVisual);
       disposeSceneObjects(scene);
       dir.shadow.dispose();
       environment.dispose();

@@ -12,14 +12,14 @@ function formatValue(value) {
 export default function ResultRegister({ info, final }) {
   if (!info) return null;
   const value = formatValue(info.value);
-  const caption = info.kind === 'assignment'
+  const caption = info.kind === 'computed' ? (final ? 'Final computed value' : 'Current computed value') : info.kind === 'printed' ? 'Printed output' : info.kind === 'assignment'
     ? 'Assigned function return'
     : info.kind === 'historical' ? 'Earlier function return'
     : final ? 'Last function return' : 'Returning from function';
-  return <section className="result-register" aria-label="Recorded function result">
+  return <section className="result-register" aria-label="Recorded program result">
     <div className="result-register-copy">
       <span className="result-register-status"><i/> {caption}</span>
-      <strong>{info.functionName ? info.functionName + '()' : 'Program return'}</strong>
+      <strong>{info.functionName ? info.functionName + '()' : info.kind === 'computed' ? 'Computed program state' : info.kind === 'printed' ? 'Console output' : 'Program return'}</strong>
       <span>{info.kind === 'historical' ? 'Snapshot at the time of return' : 'Actual value recorded by execution'}</span>
     </div>
     <div className="result-register-solid" role="group" aria-label={info.name + ' = ' + value}>

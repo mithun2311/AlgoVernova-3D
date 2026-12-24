@@ -268,7 +268,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
                 aria-expanded={showDocs}
                 className="rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
               >
-                {showDocs ? 'Hide Rules' : 'Subset Rules'}
+                {showDocs ? 'Hide Rules' : 'Language Support'}
               </button>
             </div>
           </div>
@@ -305,7 +305,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
                     className={
                       'px-2 leading-6 ' +
                       (isErr
-                        ? 'bg-rose-500/30 font-bold text-rose-200'
+                        ? 'bg-red-500/40 font-bold text-red-100'
                         : isCur
                         ? 'bg-amber-400/25 font-bold text-amber-300'
                         : 'text-slate-500')
@@ -319,6 +319,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
             <textarea
               ref={textareaRef}
               aria-label="Custom source code editor"
+              aria-invalid={!!(tracingDraft && error)}
               value={codeDraft}
               maxLength={24000}
               placeholder="Write or paste your code here"
@@ -442,7 +443,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
         {error && (
           <div
             role="alert"
-            className="rounded-xl border border-rose-400 bg-rose-950/90 p-3 text-sm text-rose-100"
+            className="rounded-xl border-2 border-red-400 bg-red-950/90 p-4 text-sm text-red-100"
           >
             <div className="mb-1 flex items-center gap-2">
               <span className="rounded bg-rose-500 px-2 py-0.5 text-xs font-bold text-slate-950">

@@ -2,7 +2,7 @@
 export const SKINS = [
   {
     id: 'spider',
-    name: 'Spider-Man',
+    name: 'WebShift',
     emoji: '\u{1F577}\uFE0F',
     partner: null,
     silk: true,
@@ -22,7 +22,7 @@ export const SKINS = [
     emoji: '\u{1F436}',
     partner: '\u{1F9B4}',
     silk: false,
-    blurb: 'Nose-Plow & Fetch: sniffs and lowers its nose to push one bar along the ground with little dust puffs while the second block makes a fetch-hop. On graphs he gallops along edges and buries a bone on each visited node.',
+    blurb: 'Nose-Plow & Fetch: lowers its nose to guide a bar along the surface, with a second sliding lane for simultaneous swaps. On graphs he gallops along edges and buries a bone on each visited node.',
   },
   {
     id: 'robot',
@@ -30,7 +30,7 @@ export const SKINS = [
     emoji: '\u{1F916}',
     partner: null,
     silk: false,
-    blurb: 'MagnoGrip: walks beside values, opens articulated mechanical clamps, locks magnetic rings around blocks, lifts, carries and releases them. No webs or hanging.',
+    blurb: 'MagnoGrip: a bright titanium and turquoise industrial robot approaches a block, grips and carries it with articulated clamps, and releases it at its destination. No webs or hanging.',
   },
   {
     id: 'exam',

@@ -1,4 +1,5 @@
 import ArrayStage from './ArrayStage.jsx';
+import { createResultBlock3D, recordedResult, arrayLayout } from './resultBlock3D.js';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -6,13 +7,14 @@ import { createFloor, disposeSceneObjects, observeViewport } from './studio.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  createSpiderMan3D,
+  createWebShift3D,
+  stopActorVisual,
   createCat3D,
   createPuppy3D,
   createExamCone3D,
   createWebCocoon3D,
 } from '../skins/actors3d.js';
-import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip, stopRobotVisual } from '../skins/robot3d.js';
+import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip, carryMagnoGrip, stopRobotVisual } from '../skins/robot3d.js';
 import { createMagnoGripField, updateMagnoGripField, createActorImpact, updateActorImpact } from '../skins/actorEffects.js';
 import { MOTION_DURATION, clamp01, consecutiveStep, planBlockMotion, motionPhase, blockPose } from '../engine/actorMotion.js';
 function frameStage(camera, controls, tiles, skin) {
@@ -57,7 +59,7 @@ function makeLabelTexture(text, bgColor = 'transparent', textColor = '#ffffff', 
   return tex;
 }
 
-export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, resetNonce, stepDuration, stepKey, orbitEnabled = true }) {
+export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, resetNonce, stepDuration, stepKey, orbitEnabled = true, compact = false }) {
   const mountRef = useRef(null);
   const stateRef = useRef({ step, skin, isLast, isSleeping });
   stateRef.current = { step, skin, isLast, isSleeping, stepDuration, stepKey };
@@ -223,20 +225,20 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     scene.add(pawSpark.root,dogDust.root);
 
     let barEntries = [];
-    let lastCount = -1;
+    let lastCount = -1, lastReserve = false;
+    const resultBlock=createResultBlock3D();
+    const register=resultBlock.root;scene.add(register);
+    if(compact){camera.position.set(0,2.2,5.7);controls.target.set(1.05,.60,0);controls.update();}
     let currentBarW = 0.8;
     const barW_of = () => currentBarW;
 
-    function rebuildBars(count) {
+    function rebuildBars(count,reserve=false) {
       disposeSceneObjects(barsGroup);
       barsGroup.clear();
       barEntries = [];
-      const spacing = Math.min(1.15, 9.4 / Math.max(1, count));
-      const barW = Math.min(0.82, spacing * 0.76);
+      const {spacing,startX,barWidth:barW,platformWidth:platW,registerX}=arrayLayout(count,reserve);
       currentBarW = barW;
-      const startX = -((count - 1) * spacing) / 2;
-
-      const platW = Math.max(6.5, count * spacing + 1.4);
+      register.position.set(registerX,0,-.2);
       platform.scale.x = platW / 10.5;
       trim.scale.x = platW / 10.6;
       strip.scale.x = platW - 0.2;
@@ -301,7 +303,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           targetX: x,
         });
       }
-      lastCount = count;
+      lastCount = count;lastReserve=reserve;
     }
 
     function alignBeam(beam, p1, p2) {
@@ -319,8 +321,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
     function followContact(actor, anchor, tile, direction, depth, weight) {
       const tip = anchor.getWorldPosition(new THREE.Vector3());
-      actor.root.position.x += THREE.MathUtils.clamp((tile.x - direction*(currentBarW/2+.015)-tip.x)*weight,-.55,.55);
-      actor.root.position.z += THREE.MathUtils.clamp((tile.z+depth-tip.z)*weight,-.30,.30);
+      actor.root.position.x += (tile.x - direction*(currentBarW/2+.015)-tip.x)*Math.min(1,weight);
+      actor.root.position.z += (tile.z+depth-tip.z)*Math.min(1,weight);
     }
 
     let animId = 0;
@@ -335,7 +337,9 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       if (st && Array.isArray(st.arr)) {
         const arr = st.arr;
         const n = arr.length;
-        if (n !== lastCount) rebuildBars(n);
+        const reserve=Array.isArray(st.resultRegisters)||!!st.returnInfo;
+        if(n!==lastCount||reserve!==lastReserve)rebuildBars(n,reserve);
+        resultBlock.update(recordedResult(st));
 
         const min = Math.min(...arr);
         const max = Math.max(...arr);
@@ -438,8 +442,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         webBgGroup.visible = isSpider;
         if (sk.id === 'cat') cat ??= attach(createCat3D, 1.7);
         if (sk.id === 'puppy') puppy ??= attach(createPuppy3D, 1.5);
-        if (sk.id === 'spider') spider ??= attach(createSpiderMan3D, 1);
-        if (isRobot) robot ??= attach(createRobot3D, 0.70);
+        if (sk.id === 'spider') spider ??= attach(createWebShift3D, 1);
+        if (isRobot) robot ??= attach(createRobot3D, 1.02);
         if (spider) spider.root.visible = isSpider;
         if (robot) robot.root.visible = isRobot;
         if (cat) cat.root.visible = isCat;
@@ -518,13 +522,16 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             dt,time:t,active:!!pA&&!sleeping,working:traveling,
           });
           if(traveling){
-            poseMagnoGrip(robot,{...motion,progress:tp,hasSecond:!!pB,heading:-direction*1.48});
+            const held=barEntries[travel.a];
+            if(held)carryMagnoGrip(robot,held.holder.position,{...motion,width:currentBarW,height:held.currentH,dt,time:t});
+            else poseMagnoGrip(robot,{...motion,progress:tp,hasSecond:false,heading:Math.PI});
+
             focus.slice(0,2).forEach((index,k)=>{
               const entry=barEntries[index];
               if(!entry?.holder.visible)return;
               updateMagnoGripField(fields[k],{
                 x:entry.holder.position.x,y:entry.holder.position.y,z:entry.holder.position.z,
-                height:entry.currentH,width:currentBarW,grip:motion.grip,lift:motion.lift,time:t,
+                height:entry.currentH,width:currentBarW,grip:motion.grip*(k===0?.45:1),lift:motion.lift,time:t,
               });
             });
           } else {
@@ -590,8 +597,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               contact = { direction: faceDir };
             } else {
               cat.body.rotation.x = 0.08;
-              cat.frontLegL.rotation.x = -0.65 + Math.sin(t * 5) * 0.18;
-              cat.frontLegR.rotation.x = -0.65 - Math.sin(t * 5) * 0.18;
+              cat.frontLegL.rotation.x = -0.05 + Math.sin(t * 5) * 0.06;
+              cat.frontLegR.rotation.x = -0.05 - Math.sin(t * 5) * 0.06;
               cat.backLegL.rotation.x = 0;
               cat.backLegR.rotation.x = 0;
             }
@@ -616,7 +623,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           }
           if (contact) {
             const paw = contact.direction > 0 ? cat.frontLegL : cat.frontLegR;
-            followContact(cat, paw.userData.contact, barTops[travel.a], contact.direction, currentBarW*.17, grip*.75);
+            followContact(cat, paw.userData.contact, barTops[travel.a], contact.direction, currentBarW*.17, Math.min(1,grip*1.35));
             const entry=barEntries[travel.a];
             updateActorImpact(pawSpark,{x:entry.holder.position.x,y:.12,z:entry.holder.position.z,energy:motion.impact,time:t,kind:'cat'});
           }
@@ -675,8 +682,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               puppy.backLegL.rotation.x = -gait * 0.8;
             } else {
               puppy.body.rotation.x = 0.05;
-              puppy.frontLegL.rotation.x = -0.35 + Math.sin(t * 5) * 0.15;
-              puppy.frontLegR.rotation.x = -0.35 - Math.sin(t * 5) * 0.15;
+              puppy.frontLegL.rotation.x = -.04 + Math.sin(t * 5) * .05;
+              puppy.frontLegR.rotation.x = -.04 - Math.sin(t * 5) * .05;
               puppy.backLegL.rotation.x = 0;
               puppy.backLegR.rotation.x = 0;
             }
@@ -705,7 +712,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 5 + k) * 0.06));
           }
           if(contact){
-            followContact(puppy,puppy.nose,barTops[travel.a],contact.direction,currentBarW*.12,grip*.80);
+            followContact(puppy,puppy.nose,barTops[travel.a],contact.direction,currentBarW*.12,Math.min(1,grip*1.35));
             const entry=barEntries[travel.a];
             updateActorImpact(dogDust,{x:entry.holder.position.x-contact.direction*currentBarW*.40,y:.025,z:entry.holder.position.z,energy:motion.impact,time:t,kind:'puppy'});
           }
@@ -733,6 +740,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       observer.disconnect();
       keyLight.shadow.dispose();
       stopRobotVisual(robot);
+      [cat,puppy,spider].forEach(stopActorVisual);
       disposeSceneObjects(scene);
       environment.dispose();
       pmrem.dispose();
@@ -750,10 +758,10 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
   return (
     <div
       ref={mountRef}
-      className="canvas-host"
+      className={compact?"canvas-host compact-result-canvas":"canvas-host"}
       aria-label={step.tiles
         ? '3D digit visualization: ' + Object.values(step.labels).join(' ')
-        : '3D array visualization: [' + step.arr.join(', ') + ']'}
+        : '3D array visualization: [' + step.arr.join(', ') + ']' + ((step.returnInfo||step.resultRegisters?.at(-1)) ? '. Result: '+(step.returnInfo||step.resultRegisters.at(-1)).name+' = '+JSON.stringify((step.returnInfo||step.resultRegisters.at(-1)).value) : '')}
     />
   );
 }

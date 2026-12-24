@@ -7,8 +7,8 @@ const C_TYPES = new Set(['int', 'long', 'short', 'byte', 'boolean', 'bool', 'voi
 const C_MODIFIERS = new Set(['public', 'private', 'protected', 'static', 'final', 'const']);
 const C_CONTROL = new Set(['if', 'else', 'while', 'for', 'return', 'break', 'continue']);
 
-const PY_BUILTINS = new Set(['len', 'min', 'max', 'abs', 'int', 'bool', 'print']);
-const C_BUILTINS = new Set(['min', 'max', 'abs', 'Math.min', 'Math.max', 'Math.abs', 'printf', 'System.out.print', 'System.out.println']);
+const PY_BUILTINS = new Set(['len', 'min', 'max', 'abs', 'int', 'bool', 'print', 'sum', 'sorted', 'reversed', 'list', 'range', 'any', 'all', 'float', 'str', 'pow', 'input']);
+const C_BUILTINS = new Set(['min', 'max', 'abs', 'Math.min', 'Math.max', 'Math.abs', 'printf', 'System.out.print', 'System.out.println', 'Arrays.sort', 'Arrays.fill']);
 
 const UNSUPPORTED_CALLS = new Map([
   ['scanf', 'Library I/O call "scanf" is not supported. Provide inputs using the Test Input box instead.'],
@@ -26,20 +26,14 @@ const UNSUPPORTED_CALLS = new Map([
   ['strcpy', 'String library call "strcpy" is not supported.'],
   ['strcmp', 'String library call "strcmp" is not supported.'],
   ['System.err.println', 'Console output "System.err.println" is not supported.'],
-  ['Arrays.sort', 'Library call "Arrays.sort" is not supported. Write the sorting algorithm directly so it can be traced.'],
-  ['Arrays.fill', 'Library call "Arrays.fill" is not supported. Use a loop to fill an array.'],
   ['Arrays.binarySearch', 'Library call "Arrays.binarySearch" is not supported.'],
   ['Collections.sort', 'Library call "Collections.sort" is not supported.'],
   ['Math.sqrt', 'Floating-point call "Math.sqrt" is not supported. Use integer condition i * i <= n instead.'],
   ['Math.pow', 'Floating-point call "Math.pow" is not supported. Multiply explicitly or use a loop.'],
-  ['input', 'Console input "input()" is not supported. Use the Test Input field instead.'],
-  ['sorted', 'Built-in "sorted()" is not supported. Write the sorting logic directly to trace it.'],
-  ['reversed', 'Built-in "reversed()" is not supported. Use indices or a loop instead.'],
   ['enumerate', 'Built-in "enumerate()" is not supported. Use "for i in range(len(a)):" instead.'],
   ['zip', 'Built-in "zip()" is not supported. Index both lists with i instead.'],
   ['map', 'Built-in "map()" is not supported. Use a for loop instead.'],
   ['filter', 'Built-in "filter()" is not supported. Use a for loop with an if check instead.'],
-  ['sum', 'Built-in "sum()" is not supported. Accumulate the sum in a loop so each addition can be traced.'],
   ['open', 'File I/O "open()" is not supported.'],
 ]);
 
@@ -61,7 +55,7 @@ export function parseCustomCode(source, lang) {
     throw new CustomCodeError(1, 'The code editor is empty. Enter a function or select a starter template.', 'Syntax Error');
   }
   // stdio.h only declares the supported output function. Keep source line numbers.
-  const code = lang === 'c' ? source.replace(/^[ \t]*#[ \t]*include[ \t]*<stdio\.h>[ \t]*$/gm, '') : source;
+  const code = lang === 'c' ? source.replace(/^[ \t]*#[ \t]*include[ \t]*<stdio\.h>[ \t]*$/gm, '') : lang === 'java' ? source.replace(/^[ \t]*import[ \t]+java\.util\.(?:Arrays|\*);[ \t]*$/gm,'') : source;
   const tokens = tokenize(code, lang);
   const program = lang === 'py' ? parsePython(tokens) : parseCStyle(tokens, lang);
   validateCalls(program, lang);
@@ -83,7 +77,7 @@ function validateCalls(program, lang) {
     }
     if (node.type === 'CallExpr') {
       rejectUnsupportedCall(node.line, node.callee);
-      if (!declared.has(node.callee) && !builtins.has(node.callee)) {
+      if (!declared.has(node.callee) && !builtins.has(node.callee) && !(lang==='py' && /^[A-Za-z_]\w*\.(append|extend|pop|reverse|sort|count|index|clear|copy)$/.test(node.callee))) {
         if (node.callee.includes('.')) {
           throw new CustomCodeError(
             node.line,
