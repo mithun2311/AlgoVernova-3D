@@ -6,7 +6,7 @@ export const SKINS = [
     emoji: '\u{1F577}\uFE0F',
     partner: null,
     silk: true,
-    blurb: 'Web-Zip: hangs from a silk line, cocoons the two bars in web, hoists them through the air and spins them across to swap. On graphs he swings node to node and leaves web rings on visited nodes.',
+    blurb: 'Web-Zip: anchors onto blocks with silk, wraps and swings them through separate aerial paths before releasing them in position. On graphs he swings node to node and leaves web rings on visited nodes.',
   },
   {
     id: 'cat',
@@ -14,7 +14,7 @@ export const SKINS = [
     emoji: '\u{1F431}',
     partner: '\u{1F43E}',
     silk: false,
-    blurb: 'Paw-Bat: a furry tabby that pounces in front of the bars and swats them past each other along the floor, tumbling and wobbling. On graphs she leaps node to node and leaves paw prints.',
+    blurb: 'Pounce & Paw-Bat: crouches, pounces and swats a block with a quick paw motion. Tiles skid along opposing low paths and settle with a wobble. On graphs she leaps node to node and leaves paw prints.',
   },
   {
     id: 'puppy',
@@ -22,7 +22,7 @@ export const SKINS = [
     emoji: '\u{1F436}',
     partner: '\u{1F9B4}',
     silk: false,
-    blurb: 'Nose-Plow & Fetch: a beagle bulldozes one bar along the floor with its snout (dust flies!) while the other bounds over it. On graphs he gallops along edges and buries a bone on each visited node.',
+    blurb: 'Nose-Plow & Fetch: sniffs and lowers its nose to push one bar along the ground with little dust puffs while the second block makes a fetch-hop. On graphs he gallops along edges and buries a bone on each visited node.',
   },
   {
     id: 'robot',
@@ -30,7 +30,7 @@ export const SKINS = [
     emoji: '\u{1F916}',
     partner: null,
     silk: false,
-    blurb: 'A metallic scanning robot with a glowing visor. Hovers over active values, moves data with energy beams and marks visited graph nodes with teal status rings.',
+    blurb: 'MagnoGrip: walks beside values, opens articulated mechanical clamps, locks magnetic rings around blocks, lifts, carries and releases them. No webs or hanging.',
   },
   {
     id: 'exam',

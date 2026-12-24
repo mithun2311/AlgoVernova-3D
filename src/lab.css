@@ -326,3 +326,57 @@ body.bg-slate-950 { background:#070c18; }
 
 .touch-orbit { display:inline-flex; gap:6px; align-items:center; padding-inline:10px; font-size:12px; }
 .touch-orbit[aria-pressed=true] { background:#204c5b; border-color:#79e7e4; color:#d6ffff; }
+
+/* V4.1 — observatory backgrounds, precise numeric scene and execution state. */
+.page-atmosphere { opacity: 1; }
+.viewport-atmosphere { opacity: 1; }
+.visual-observatory { isolation: isolate; background: #070e1c; }
+.visual-observatory::after { background: linear-gradient(180deg,#050a1780,transparent 26%,transparent 79%,#050a1780); }
+.visual-observatory .view-toolbar { z-index: 4; }
+.visual-observatory .view-footer { z-index: 3; }
+.numeric-scene-caption {
+  pointer-events: none; position: absolute; z-index: 2; top: 64px; left: 18px; right: 18px;
+  text-align: center; color: #ffe2ba; font-size: 13px; font-weight: 650;
+  text-shadow: 0 2px 8px #000;
+}
+.numeric-observatory .canvas-host { height: clamp(290px,42vh,460px); }
+.digit-equation {
+  margin-inline: auto; max-width: 100%; overflow-wrap: anywhere;
+  background: #101729dd; border: 1px solid #dfae735a; border-radius: 8px;
+  padding: 6px 13px; color: #ffe4c0; font: 600 14px/1.35 ui-monospace,Consolas,monospace;
+}
+.numeric-register-detail { background: #0d1727; }
+.numeric-register-detail > h3 {
+  margin: 0; padding: 14px 17px 0; color: #b9d4e3; font-size: 14px; font-weight: 650;
+}
+.numeric-register-detail .number-trace { background: transparent; }
+.operation-console {
+  border-top: 1px solid #345b6d; padding: 14px 17px; background: linear-gradient(110deg,#0c2635,#101b2e 75%);
+  display: grid; gap: 11px;
+}
+.operation-console-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.operation-console-heading strong { color: #daf4f4; font-size: 14px; }
+.operation-console-heading > span, .operation-note { font-size: 12px; color: #a9bfd4; margin: 0; }
+.operation-focus, .operation-changes, .operation-equations { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.operation-index, .operation-destination { padding: 6px 9px; border: 1px solid #537f92; background: #183c4c; border-radius: 6px; color: #c5f3fa; font: 600 13px ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
+.operation-arrow { color: #72c6cf; }
+.trace-value { color: #ffdfa0; font: 700 18px/1.25 ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
+.operation-changes > div, .operation-return {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; padding: 8px 10px;
+  background:#122333; border:1px solid #315469; border-radius:8px; min-width:0;
+}
+.operation-changes > div > span:first-child, .operation-return > span { color:#b3d7de; font-size: 13px; font-family: ui-monospace,monospace; }
+.operation-changes s { font: 13px ui-monospace,monospace; color:#9cacbf; }
+.operation-equations code { display: block; border-radius: 7px; padding: 8px 12px; background: #132b42; color: #c3edff; border: 1px solid #3b617c; font-size: 14px; overflow-wrap:anywhere; }
+.operation-state { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,120px),1fr)); gap: 8px; margin: 0; }
+.operation-state > div { border:1px solid #325b6c; background:#112837; padding:9px 11px; border-radius:8px; min-width:0; }
+.operation-state dt { font: 12px ui-monospace,monospace; color:#afcbd9; overflow-wrap:anywhere; }
+.operation-state dd { margin:5px 0 0; }
+@media(max-width:600px) {
+  .numeric-observatory .canvas-host { height: clamp(270px,77vw,375px); }
+  .numeric-scene-caption { top: 61px; font-size: 12px; }
+  .digit-equation { font-size: 12px; padding: 5px 8px; }
+  .operation-console { padding: 12px; gap: 9px; }
+  .operation-state { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .operation-equations code { font-size: 12px; }
+}

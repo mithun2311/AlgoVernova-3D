@@ -12,17 +12,14 @@ import {
   createExamCone3D,
   createWebCocoon3D,
 } from '../skins/actors3d.js';
-import { createRobot3D } from '../skins/robot3d.js';
-
-const clamp01 = (v) => Math.max(0, Math.min(1, v));
-
-// Each actor has its own way of physically MODIFYING (swapping) the bars
-const TRAVEL = { spider: 1.0, cat: 0.95, puppy: 1.05, robot: 0.85, exam: 0.65 };
+import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip } from '../skins/robot3d.js';
+import { createMagnoGripField, updateMagnoGripField, createActorImpact, updateActorImpact } from '../skins/actorEffects.js';
+import { MOTION_DURATION, clamp01, consecutiveStep, planBlockMotion, motionPhase, blockPose } from '../engine/actorMotion.js';
 function frameStage(camera, controls, tiles, skin) {
-  const pet = tiles && (skin === 'cat' || skin === 'puppy');
   const web = tiles && skin === 'spider';
-  camera.position.set(skin === "exam" ? 1.6 : 0, pet ? 2.9 : 4.6, pet ? 9.1 : 11.2);
-  controls.target.set(0, pet ? 0.95 : web ? 2.25 : 1.9, 0);
+  const shortTiles = tiles && !web;
+  camera.position.set(skin === "exam" && !tiles ? 1.6 : 0, shortTiles ? 3.2 : 4.6, shortTiles ? 9.6 : 11.2);
+  controls.target.set(0, shortTiles ? .82 : web ? 2.25 : 1.9, 0);
   controls.update();
 }
 
@@ -48,7 +45,7 @@ function makeLabelTexture(text, bgColor = 'transparent', textColor = '#ffffff', 
     ctx.fillStyle = bgColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
-  ctx.font = `800 ${fontSize}px Inter, system-ui, -apple-system, sans-serif`;
+  ctx.font = `800 ${Math.min(fontSize, Math.max(34, 180 / Math.max(1, String(text).length) * 2))}px Inter, system-ui, -apple-system, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -60,10 +57,10 @@ function makeLabelTexture(text, bgColor = 'transparent', textColor = '#ffffff', 
   return tex;
 }
 
-export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, resetNonce, stepDuration, orbitEnabled = true }) {
+export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, resetNonce, stepDuration, stepKey, orbitEnabled = true }) {
   const mountRef = useRef(null);
   const stateRef = useRef({ step, skin, isLast, isSleeping });
-  stateRef.current = { step, skin, isLast, isSleeping, stepDuration };
+  stateRef.current = { step, skin, isLast, isSleeping, stepDuration, stepKey };
 
   const controlsRef = useRef(null);
   const orbitRef = useRef(orbitEnabled);
@@ -210,6 +207,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     // swap tracking
     let lastStepRef = null;
     let lastSkin = null;
+    let lastKey = null;
     let prevArr = null;
     let travel = null; // { a, b, start, dur, mode }
 
@@ -217,6 +215,12 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     const webBeam1 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 8), webBeamMat);
     const webBeam2 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 8), webBeamMat);
     scene.add(webBeam1, webBeam2);
+    const robotMarkers = [createRobotMarker3D(), createRobotMarker3D()];
+    robotMarkers.forEach(marker => { marker.visible = false; scene.add(marker); });
+    const fields=[createMagnoGripField(),createMagnoGripField()];
+    fields.forEach(field=>scene.add(field.root));
+    const pawSpark=createActorImpact(0xffba75),dogDust=createActorImpact(0xd7bc91);
+    scene.add(pawSpark.root,dogDust.root);
 
     let barEntries = [];
     let lastCount = -1;
@@ -274,8 +278,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         const idxMat = new THREE.SpriteMaterial({ map: idxTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
         const idxSprite = new THREE.Sprite(idxMat);
         idxSprite.scale.set(0.78, 0.39, 1);
-        idxSprite.position.set(0, -0.245, 2.08);
-        holder.add(idxSprite);
+        idxSprite.position.set(x, -0.245, 1.88);
+        barsGroup.add(idxSprite);
 
         const cocoon = createWebCocoon3D();
         cocoon.visible = false;
@@ -315,8 +319,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
     function followContact(actor, anchor, tile, direction, depth, weight) {
       const tip = anchor.getWorldPosition(new THREE.Vector3());
-      actor.root.position.x += (tile.x - direction * (currentBarW / 2 + 0.015) - tip.x) * weight;
-      actor.root.position.z += (tile.z + depth - tip.z) * weight;
+      actor.root.position.x += THREE.MathUtils.clamp((tile.x - direction*(currentBarW/2+.015)-tip.x)*weight,-.55,.55);
+      actor.root.position.z += THREE.MathUtils.clamp((tile.z+depth-tip.z)*weight,-.30,.30);
     }
 
     let animId = 0;
@@ -326,7 +330,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       animId = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
-      const { step: st, skin: sk, isLast: done, isSleeping: sleeping, stepDuration: duration } = stateRef.current;
+      const { step: st, skin: sk, isLast: done, isSleeping: sleeping, stepDuration: duration, stepKey: key } = stateRef.current;
 
       if (st && Array.isArray(st.arr)) {
         const arr = st.arr;
@@ -345,44 +349,34 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         const isExam = sk.id === 'exam';
         const isRobot = sk.id === 'robot';
 
-        // ---- detect a REAL swap (two slots exchanged values) and start this actor's own travel style ----
-        if (st !== lastStepRef || sk.id !== lastSkin) {
-          lastStepRef = st;
-          lastSkin = sk.id;
-          let moves = st.moves;
-          if (swapArr.length === 2 && arr[swapArr[0]] !== arr[swapArr[1]]) {
-            const [a, b] = swapArr;
-            moves = { [a]: b, [b]: a };
-          } else if (!st.tiles && prevArr && prevArr.length === n) {
-            const ch = [];
-            for (let i = 0; i < n; i++) if (prevArr[i] !== arr[i]) ch.push(i);
-            if (ch.length === 2 && prevArr[ch[0]] === arr[ch[1]] && prevArr[ch[1]] === arr[ch[0]]) {
-              const [ia, ib] = ch;
-              moves = { [ia]: ib, [ib]: ia };
-            }
+        // Advance only when the recorded step changes; a render or a character
+        // switch must not replay a swap. Random seeks settle immediately.
+        const stepChanged = key == null ? st !== lastStepRef : key !== lastKey;
+        if (stepChanged || sk.id !== lastSkin) {
+          const adjacent = key == null ? !!lastStepRef : consecutiveStep(lastKey,key);
+          const plan = stepChanged ? planBlockMotion(prevArr,st,{adjacent,explicit:!!lastStepRef && adjacent}) : null;
+          const destinations=Object.keys(plan?.moves||{}).map(Number);
+          travel=destinations.length?{
+            a:destinations[0],moves:plan.moves,kinds:plan.kinds,start:t,
+            dur:Math.max(.04,Math.min((duration??Infinity)*.96,MOTION_DURATION[sk.id]??.6)),id:sk.id,
+          }:null;
+          if(travel&&!st.tiles){
+            const heights=barEntries.map(entry=>entry.currentH);
+            destinations.forEach(i=>{barEntries[i].currentH=heights[travel.moves[i]]??1;});
           }
-          const destinations = Object.keys(moves || {}).map(Number);
-          travel = destinations.length ? {
-            a: destinations[0], moves, start: t, dur: Math.min(duration ?? Infinity, TRAVEL[sk.id]), id: sk.id,
-          } : null;
-          if (travel && !st.tiles) {
-            const heights = barEntries.map(entry => entry.currentH);
-            destinations.forEach(i => { barEntries[i].currentH = heights[moves[i]]; });
-          }
-          prevArr = arr.slice();
+          lastKey=key;lastStepRef=st;lastSkin=sk.id;prevArr=arr.slice();
         }
-        const tp = travel ? clamp01((t - travel.start) / travel.dur) : 1;
-        const traveling = !!travel && tp < 1;
-        // Leave a short reach before moving and a beat to settle at the destination.
-        const slide = clamp01((tp - 0.16) / 0.68);
-        const grip = Math.min(clamp01(tp / 0.16), clamp01((1 - tp) / 0.16));
+        const tp=travel?clamp01((t-travel.start)/travel.dur):1;
+        const traveling=!!travel&&tp<1;
+        const motion=motionPhase(travel?.id??sk.id,tp);
+        const {slide,grip}=motion;
 
         const barTops = [];
         for (let i = 0; i < n; i++) {
           const entry = barEntries[i];
           const v = arr[i];
           entry.holder.visible = v !== null && !(traveling && slide < 0.8 && st.revealAfter?.includes(i));
-          entry.idxSprite.visible = !st.tiles;
+          entry.idxSprite.visible = !st.tiles && !st.scalarStage;
           const norm = max === min ? 0.55 : 0.22 + ((v - min) / (max - min)) * 0.78;
           const targetH = st.tiles ? currentBarW : 0.55 + norm * 2.25;
           entry.currentH = st.tiles ? targetH : THREE.MathUtils.lerp(entry.currentH, targetH, Math.min(1, dt * 14));
@@ -394,43 +388,15 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           const kind = (customColor && COLORS[customColor]) ? customColor : (isSwap ? 'swap' : isActive ? 'active' : isSorted ? 'sorted' : 'idle');
           const pal = COLORS[kind];
 
-          // ---- per-actor modification motion ----
-          let ox = 0, oy = 0, oz = 0, ry = 0, coc = 0;
-          if (traveling && travel.moves[i] !== undefined) {
-            const isA = i === travel.a;
-            const other = barEntries[travel.moves[i]];
-            const e = slide * slide * (3 - 2 * slide);
-            const sn = Math.sin(Math.PI * slide);
-            ox = (other.targetX - entry.targetX) * (1 - e);
-            if (travel.id === 'spider') {
-              // Web-Zip: bars are cocooned in silk, hoisted into the air, swung across and spun
-              oy = sn * (isA ? 0.72 : 0.5);
-              oz = (isA ? 0.42 : -0.56) * sn;
-              ry = (isA ? 0.35 : -0.35) * sn;
-              coc = 1 - Math.pow(tp, 3);
-            } else if (travel.id === 'robot') {
-              // Robot lifts the values along opposing magnetic paths.
-              oy = sn * (isA ? 0.55 : 0.85);
-              oz = (isA ? 0.42 : -0.42) * sn;
-              ry = (isA ? 0.15 : -0.15) * sn;
-            } else if (travel.id === 'cat') {
-              // The paw nudges the tile along the floor with a slight turn.
-              oz = (isA ? 0.22 : -0.43) * sn;
-              ry = (isA ? 0.12 : -0.22) * sn;
-            } else if (travel.id === 'puppy') {
-              // Nose-Plow & Fetch-Hop: one bar is bulldozed by the snout, the other bounds over it
-              if (isA) {
-                oz = 0.15 * sn;
-              } else {
-                oy = Math.abs(Math.sin(tp * Math.PI * 3)) * 0.55;
-                oz = -0.75 * sn;
-              }
-            } else {
-              oy = sn * 0.4;
-            }
-          }
-          entry.holder.position.set(entry.targetX + ox, oy, -0.2 + oz);
-          entry.holder.rotation.set(0, ry, 0);
+          // Five distinct trajectories, each ending at the actual destination.
+          const travelingHere=traveling&&travel.moves[i]!==undefined;
+          const pose=travelingHere?blockPose(travel.id,tp,{
+            sourceX:barEntries[travel.moves[i]].targetX,targetX:entry.targetX,
+            width:currentBarW,primary:i===travel.a,kind:travel.kinds[i],
+          }):{x:0,y:0,z:0,rx:0,ry:0,rz:0,cocoon:0,flash:0};
+          const coc=pose.cocoon,oy=pose.y;
+          entry.holder.position.set(entry.targetX+pose.x,oy,-.2+pose.z);
+          entry.holder.rotation.set(pose.rx,pose.ry,pose.rz);
 
           entry.cocoon.visible = coc > 0.02;
           if (entry.cocoon.visible) {
@@ -443,7 +409,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           entry.mesh.position.y = entry.currentH / 2;
           entry.meshMat.color.lerp(new THREE.Color(pal.color), Math.min(1, dt * 12));
           entry.meshMat.emissive.lerp(new THREE.Color(pal.emissive), Math.min(1, dt * 12));
-          entry.meshMat.emissiveIntensity = pal.intensity;
+          entry.meshMat.emissiveIntensity = pal.intensity + pose.flash*.48;
 
           entry.wire.scale.y = entry.currentH;
           entry.wire.position.y = entry.mesh.position.y;
@@ -457,7 +423,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             entry.valMat.needsUpdate = true;
             entry.lastLabel = lbl;
           }
-          entry.valSprite.position.y = Math.max(0.32, entry.currentH * 0.5);
+          entry.valSprite.position.y = st.tiles ? Math.max(0.15, entry.currentH * 0.58) : Math.max(0.32, entry.currentH * 0.5);
 
           barTops.push(new THREE.Vector3(entry.holder.position.x, entry.currentH + oy + 0.12, entry.holder.position.z));
         }
@@ -467,16 +433,15 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         const pA = focus.length > 0 ? barTops[focus[0]] : null;
         const pB = focus.length > 1 ? barTops[focus[1]] : null;
         const midBar = barTops[Math.floor(n / 2)] || new THREE.Vector3(0, 1.5, -0.2);
-        const allDone = done && (sortedSet.size >= n || focus.length === 0);
+        const allDone = done && !traveling && (sortedSet.size >= n || focus.length === 0);
 
         webBgGroup.visible = isSpider;
         if (sk.id === 'cat') cat ??= attach(createCat3D, 1.7);
         if (sk.id === 'puppy') puppy ??= attach(createPuppy3D, 1.5);
         if (sk.id === 'spider') spider ??= attach(createSpiderMan3D, 1);
-        if (isRobot) robot ??= attach(createRobot3D, 0.95);
+        if (isRobot) robot ??= attach(createRobot3D, 0.70);
         if (spider) spider.root.visible = isSpider;
         if (robot) robot.root.visible = isRobot;
-        webBeamMat.color.setHex(isRobot ? 0x76f9e7 : 0xf8fafc);
         if (cat) cat.root.visible = isCat;
         if (puppy) puppy.root.visible = isPuppy;
         examA.visible = isExam && !!pA;
@@ -539,25 +504,38 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           }
         }
 
-        // Robot: stays upright, hovers and points its two scanning emitters.
-        if (isRobot) {
-          const target = pA && pB ? pA.clone().lerp(pB, .5) : (pA || midBar);
-          const hover = Math.min(3.55, Math.max(1.35, target.y + .95));
-          robot.root.position.lerp(new THREE.Vector3(target.x, hover + Math.sin(t * 3) * .07, .68), Math.min(1, dt * 10));
-          robot.body.rotation.z = 0;
-          robot.body.rotation.x = traveling ? -.10 : 0;
-          robot.headGroup.rotation.y = pB ? Math.sin(t * 2.1) * .19 : 0;
-          robot.legL.hip.rotation.x = -.12;
-          robot.legR.hip.rotation.x = -.12;
-          robot.legL.knee.rotation.x = .38;
-          robot.legR.knee.rotation.x = .38;
-          robot.leftArm.shoulder.rotation.z = pA ? -.46 : -.12;
-          robot.rightArm.shoulder.rotation.z = pB ? .46 : .12;
-          robot.leftArm.elbow.rotation.x = pA ? -.48 : -.12;
-          robot.rightArm.elbow.rotation.x = pB ? -.48 : -.12;
-          robot.root.updateMatrixWorld(true);
-          if (pA && !sleeping) alignBeam(webBeam1, robot.leftHand.getWorldPosition(new THREE.Vector3()), pA);
-          if (pB && !sleeping) alignBeam(webBeam2, robot.rightHand.getWorldPosition(new THREE.Vector3()), pB);
+        // MagnoGrip: open the mechanical clamps, lock the local fields,
+        // lift, move along separate lanes, lower, then release. No webs.
+        robotMarkers.forEach(marker=>{marker.visible=false;});
+        fields.forEach(field=>{field.root.visible=false;});
+        pawSpark.root.visible=false;dogDust.root.visible=false;
+        if(isRobot){
+          const target=pA||midBar;
+          const targetX=traveling&&pB?(pA.x+pB.x)*.5:target.x;
+          const direction=targetX>0?-1:1;
+          const x=targetX+direction*Math.max(.43,currentBarW*.62);
+          walkRobot(robot,new THREE.Vector3(x,.025,1.12),{
+            dt,time:t,active:!!pA&&!sleeping,working:traveling,
+          });
+          if(traveling){
+            poseMagnoGrip(robot,{...motion,progress:tp,hasSecond:!!pB,heading:-direction*1.48});
+            focus.slice(0,2).forEach((index,k)=>{
+              const entry=barEntries[index];
+              if(!entry?.holder.visible)return;
+              updateMagnoGripField(fields[k],{
+                x:entry.holder.position.x,y:entry.holder.position.y,z:entry.holder.position.z,
+                height:entry.currentH,width:currentBarW,grip:motion.grip,lift:motion.lift,time:t,
+              });
+            });
+          } else {
+            [pA,pB].forEach((point,index)=>{
+              if(!point||sleeping)return;
+              const marker=robotMarkers[index];marker.visible=true;
+              marker.position.copy(point);marker.position.y-=.04;
+              marker.scale.setScalar(Math.max(.35,currentBarW*1.45)*(1+Math.sin(t*4)*.08));
+              marker.rotation.y=t;
+            });
+          }
         }
 
         // Cat motion alternates between walking, resting, and a single-paw reach.
@@ -582,7 +560,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             const isSwapping = swapArr.length > 0;
             const activeX = traveling ? barTops[travel.a].x : pA.x;
             const activeZ = traveling ? barTops[travel.a].z : pA.z;
-            const faceDir = traveling ? Math.sign(barEntries[travel.a].targetX - barEntries[travel.moves[travel.a]].targetX) :
+            const faceDir = traveling ? (Math.sign(barEntries[travel.a].targetX - barEntries[travel.moves[travel.a]].targetX) || (activeX<=0?1:-1)) :
               pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
             const pushOffset = currentBarW * 0.5 + 0.52;
             const tgtX = activeX - faceDir * pushOffset;
@@ -592,7 +570,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             const isWalking = dist > 0.12;
             const walkBob = isWalking ? Math.abs(Math.sin(t * 14)) * 0.06 : 0;
 
-            cat.root.position.lerp(new THREE.Vector3(tgtX, walkBob, tgtZ), dt * 12);
+            cat.root.position.lerp(new THREE.Vector3(tgtX, traveling ? .34*motion.impact : walkBob, tgtZ), Math.min(1,dt*(traveling?18:12)));
             cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, faceDir * (traveling ? 1.34 : 0.95), dt * 12);
 
             if (isWalking && !traveling) {
@@ -603,8 +581,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               cat.frontLegR.rotation.x = -g;
               cat.backLegL.rotation.x = -g * 0.85;
             } else if (traveling) {
-              cat.body.rotation.x = 0.045;
-              const reach = -0.28 - grip * 0.76;
+              cat.body.rotation.x = tp<.20 ? .18*grip : -.18*motion.impact+.055;
+              const reach = -.20 - grip*1.05 - motion.impact*.27;
               cat.frontLegL.rotation.x = faceDir > 0 ? reach : -0.12;
               cat.frontLegR.rotation.x = faceDir < 0 ? reach : -0.12;
               cat.backLegL.rotation.x = Math.sin(slide * Math.PI * 3) * 0.24;
@@ -618,7 +596,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               cat.backLegR.rotation.x = 0;
             }
 
-            cat.tail.rotation.z = Math.sin(t * 5) * 0.28;
+            cat.tail.rotation.z = traveling ? -.35*faceDir*motion.impact + Math.sin(t*8)*.16 : Math.sin(t * 5) * 0.28;
             cat.headGroup.rotation.x = 0.05 + Math.sin(t * 2.2) * 0.03;
             cat.headGroup.rotation.y = -faceDir * 0.25 + Math.sin(t * 2.5) * 0.1;
             cat.headGroup.rotation.z = Math.sin(t * 1.4) * 0.07;
@@ -638,7 +616,9 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
           }
           if (contact) {
             const paw = contact.direction > 0 ? cat.frontLegL : cat.frontLegR;
-            followContact(cat, paw.userData.contact, barTops[travel.a], contact.direction, currentBarW * 0.17, grip);
+            followContact(cat, paw.userData.contact, barTops[travel.a], contact.direction, currentBarW*.17, grip*.75);
+            const entry=barEntries[travel.a];
+            updateActorImpact(pawSpark,{x:entry.holder.position.x,y:.12,z:entry.holder.position.z,energy:motion.impact,time:t,kind:'cat'});
           }
         }
 
@@ -665,7 +645,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             const isSwapping = swapArr.length > 0;
             const activeX = traveling ? barTops[travel.a].x : pA.x;
             const activeZ = traveling ? barTops[travel.a].z : pA.z;
-            const faceDir = traveling ? Math.sign(barEntries[travel.a].targetX - barEntries[travel.moves[travel.a]].targetX) :
+            const faceDir = traveling ? (Math.sign(barEntries[travel.a].targetX - barEntries[travel.moves[travel.a]].targetX) || (activeX<=0?1:-1)) :
               pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
             const pushOffset = currentBarW * 0.5 + 0.68;
             const tgtX = activeX - faceDir * pushOffset;
@@ -687,7 +667,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               puppy.backLegL.rotation.x = -g * 0.9;
             } else if (traveling) {
               contact = { grip, direction: faceDir };
-              puppy.body.rotation.x = 0.045 + grip * 0.085;
+              puppy.body.rotation.x = .05 + grip*.18;
               const gait = Math.sin(slide * Math.PI * 4) * 0.28;
               puppy.frontLegL.rotation.x = gait;
               puppy.frontLegR.rotation.x = -gait;
@@ -701,7 +681,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               puppy.backLegR.rotation.x = 0;
             }
 
-            puppy.headGroup.position.y = THREE.MathUtils.lerp(puppy.headGroup.position.y, traveling ? 0.91 - grip * 0.16 : 0.91, Math.min(1, dt * 14));
+            puppy.headGroup.position.y = THREE.MathUtils.lerp(puppy.headGroup.position.y, traveling ? 0.91 - grip * 0.25 : 0.91, Math.min(1, dt * 14));
             puppy.headGroup.rotation.x = traveling ? 0.12 + grip * 0.38 : 0.04 + Math.sin(t * 2.5) * 0.03;
             puppy.headGroup.rotation.y = -faceDir * 0.22 + Math.sin(t * 2.2) * 0.1;
             puppy.headGroup.rotation.z = Math.sin(t * 1.5) * 0.06;
@@ -724,7 +704,11 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
             if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 13) * 0.2;
             if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 5 + k) * 0.06));
           }
-          if (contact) followContact(puppy, puppy.nose, barTops[travel.a], contact.direction, currentBarW * 0.12, grip);
+          if(contact){
+            followContact(puppy,puppy.nose,barTops[travel.a],contact.direction,currentBarW*.12,grip*.80);
+            const entry=barEntries[travel.a];
+            updateActorImpact(dogDust,{x:entry.holder.position.x-contact.direction*currentBarW*.40,y:.025,z:entry.holder.position.z,energy:motion.impact,time:t,kind:'puppy'});
+          }
         }
 
         if (isExam && pA) {

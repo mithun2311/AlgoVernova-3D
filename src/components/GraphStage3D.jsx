@@ -13,7 +13,8 @@ import {
   createBoneBadge3D,
   createWebRing3D,
 } from '../skins/actors3d.js';
-import { createRobot3D, createRobotMarker3D } from '../skins/robot3d.js';
+import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip } from '../skins/robot3d.js';
+import { createMagnoGripField, updateMagnoGripField } from '../skins/actorEffects.js';
 
 function frameGraph(camera, controls) {
   camera.position.set(0, 7.6, 8.65);
@@ -149,6 +150,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     const webBeamMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.9 });
     const webBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 8), webBeamMat);
     scene.add(webBeam);
+    const scanField=createMagnoGripField();scene.add(scanField.root);
 
     // per-actor trail markers on visited nodes + travel animation between active nodes
     const markers = new Map();
@@ -375,14 +377,14 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
         if (sk.id === 'cat') cat ??= attach(createCat3D, 1.25);
         if (sk.id === 'puppy') puppy ??= attach(createPuppy3D, 1.1);
         if (sk.id === 'spider') spider ??= attach(createSpiderMan3D, 0.85);
-        if (sk.id === 'robot') robot ??= attach(createRobot3D, 0.85);
+        if (sk.id === 'robot') robot ??= attach(createRobot3D, 0.70);
         if (spider) spider.root.visible = sk.id === 'spider';
         if (robot) robot.root.visible = sk.id === 'robot' && !!actPos;
-        webBeamMat.color.setHex(sk.id === 'robot' ? 0x76f9e7 : 0xf8fafc);
         if (cat) cat.root.visible = sk.id === 'cat' && !!actPos;
         if (puppy) puppy.root.visible = sk.id === 'puppy' && !!actPos;
         examA.visible = sk.id === 'exam' && !!actPos;
         webBeam.visible = false;
+        scanField.root.visible=false;
 
         if (sk.id === 'spider') {
           // Web-Swing: swings in a pendulum arc from node to node on a silk line, trailing web rings
@@ -414,29 +416,21 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
           }
         } else if (sk.id === 'robot' && actPos) {
           const p = hopPos || actPos;
-          robot.root.position.lerp(new THREE.Vector3(p.x, p.y + 1.75 + Math.sin(t * 3) * .06, p.z), Math.min(1, dt * 12));
-          robot.root.rotation.y = THREE.MathUtils.lerp(robot.root.rotation.y, heading ?? 0, dt * 7);
-          robot.body.rotation.x = moving ? -.14 : 0;
-          robot.legL.knee.rotation.x = .36;
-          robot.legR.knee.rotation.x = .36;
-          robot.rightArm.shoulder.rotation.z = .35;
-          robot.rightArm.elbow.rotation.x = -.43;
-          robot.root.updateMatrixWorld(true);
-          const hand = robot.rightHand.getWorldPosition(new THREE.Vector3());
-          const direction = new THREE.Vector3().subVectors(actPos, hand);
-          const length = direction.length();
-          if (length > .05) {
-            webBeam.visible = true;
-            webBeam.position.copy(hand).addScaledVector(direction, .5);
-            webBeam.scale.set(1, length, 1);
-            webBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+          walkRobot(robot, new THREE.Vector3(p.x + .72, -.71, p.z + .64), {
+            dt, time: t, active: true, working: false,
+          });
+          // Visiting a node is a scan, never a fictitious change of graph data.
+          if(!moving){
+            const pulse=.45+.25*Math.sin(t*5);
+            poseMagnoGrip(robot,{grip:pulse,lift:0,slide:.5,hasSecond:false,working:false,heading:-1.4});
+            updateMagnoGripField(scanField,{x:actPos.x,y:actPos.y-.36,z:actPos.z,height:.72,width:.67,grip:pulse,lift:0,time:t});
           }
         } else if (sk.id === 'cat' && actPos) {
-          const arc = moving ? Math.sin(Math.PI * hp) * 0.56 : 0;
+          const arc = moving ? Math.sin(Math.PI * hp) * .75 : 0;
           const p = hopPos || actPos;
           cat.root.position.lerp(new THREE.Vector3(p.x, p.y + 0.52 + arc, p.z), dt * 14);
           if (heading !== null) cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, heading, dt * 10);
-          cat.body.rotation.x = moving ? -0.24 * Math.cos(Math.PI * hp) : 0.035;
+          cat.body.rotation.x = moving ? .30*Math.cos(Math.PI*hp) : .035;
           const reach = moving ? -0.66 * Math.sin(Math.PI * hp) : 0;
           cat.frontLegL.rotation.x = reach;
           cat.frontLegR.rotation.x = reach * 0.82;
@@ -449,14 +443,15 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
           const p = hopPos || actPos;
           puppy.root.position.lerp(new THREE.Vector3(p.x, p.y + 0.52 + arc, p.z), dt * 14);
           if (heading !== null) puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, heading, dt * 10);
-          const gait = moving ? Math.sin(t * 15) * 0.45 : 0;
+          const gait = moving ? Math.sin(hp*Math.PI*6)*.58 : 0;
           puppy.frontLegL.rotation.x = gait;
           puppy.frontLegR.rotation.x = -gait;
           puppy.backLegR.rotation.x = gait * 0.85;
           puppy.backLegL.rotation.x = -gait * 0.85;
           puppy.body.rotation.x = moving ? 0.06 : 0;
           puppy.headGroup.rotation.x = moving ? 0.0 : 0.5 + Math.sin(t * 9) * 0.12;
-          puppy.tail.rotation.z = Math.sin(t * 5) * 0.24;
+          puppy.tail.rotation.z = Math.sin(t*(moving?10:5))*.34;
+          if(puppy.ears)puppy.ears.forEach((ear,i)=>{ear.rotation.x=moving?Math.sin(hp*Math.PI*6+i)*.19:.04;});
           if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.15;
         } else if (sk.id === 'exam' && actPos) {
           examA.position.copy(actPos);

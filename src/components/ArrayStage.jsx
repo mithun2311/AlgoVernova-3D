@@ -19,12 +19,12 @@ export default function ArrayStage({ step, skin, stepKey }) {
   const height = base + 54;
   const min = Math.min(...arr);
   const max = Math.max(...arr);
-  const barH = (v) => (max === min ? (MINBAR + MAXBAR) / 2 : MINBAR + ((v - min) / (max - min)) * (MAXBAR - MINBAR));
+  const barH = (v) => step.tiles ? CELL : (max === min ? (MINBAR + MAXBAR) / 2 : MINBAR + ((v - min) / (max - min)) * (MAXBAR - MINBAR));
   const cx = (i) => PAD + i * (CELL + GAP) + CELL / 2;
   const topY = (i) => base - barH(arr[i]);
   const sorted = new Set(step.sorted);
   const stateOf = (i) =>
-    step.swap.includes(i) ? 'swap' : step.active.includes(i) ? 'active' : sorted.has(i) ? 'sorted' : 'idle';
+    step.colors?.[i] === 'sorted' ? 'sorted' : step.colors?.[i] === 'active' ? 'active' : step.swap.includes(i) ? 'swap' : step.active.includes(i) ? 'active' : sorted.has(i) ? 'sorted' : 'idle';
 
   const focus = (step.swap.length ? step.swap : step.active).filter((i) => i >= 0 && i < n);
   const a = focus.length > 0 ? { x: cx(focus[0]), y: topY(focus[0]) - 14 } : null;
@@ -51,10 +51,10 @@ export default function ArrayStage({ step, skin, stepKey }) {
               {step.labels[i] !== undefined ? step.labels[i] : v}
             </text>
             <text x={cx(i)} y={base + 18} textAnchor="middle" fontSize="13" fill="#94a3b8">
-              {i}
+              {step.tiles || step.scalarStage ? '' : i}
             </text>
             <text x={cx(i)} y={base + 36} textAnchor="middle" fontSize="11" fill="#cbd5e1">
-              {TAG[s]}
+              {step.tiles ? '' : TAG[s]}
             </text>
           </g>
         );

@@ -47,7 +47,16 @@ export function createRobot3D() {
     const hand = new THREE.Group();hand.position.y=-.32;elbow.add(hand);
     place(hand,ell(.085,.075,.065,trim),0,0,0);
     place(hand,ring(.041,.012,glow),0,-.03,.061);
-    return {shoulder,elbow,hand};
+    const jaws=[];
+    for(const sign of [-1,1]){
+      const hinge=new THREE.Group();
+      hinge.position.set(sign*.075,-.035,0);hand.add(hinge);
+      place(hinge,box(.055,.13,.060,shell),0,-.060,0);
+      place(hinge,box(.077,.045,.072,gold),-sign*.026,-.122,0);
+      place(hinge,box(.050,.022,.074,glow),-sign*.026,-.143,0);
+      jaws.push({hinge,sign});
+    }
+    return {shoulder,elbow,hand,jaws};
   }
   const leftArm=makeArm(-1),rightArm=makeArm(1);
   body.add(leftArm.shoulder,rightArm.shoulder);
@@ -79,4 +88,50 @@ export function createRobotMarker3D() {
   const root = new THREE.Group();
   root.add(ring);
   return root;
+}
+
+
+// Move along the surface; no ropes, projectiles or web beams.
+export function walkRobot(robot, position, { dt, time, active = false, working = false } = {}) {
+  const scale = robot.root.scale.x;
+  const floor = position.y;
+  const distance = Math.hypot(position.x - robot.root.position.x, position.z - robot.root.position.z);
+  const moving = distance > .08;
+  const gait = moving ? Math.sin(time * 13) * .23 : 0;
+  // The model's feet are about 1.23 units below the body's origin.
+  const bodyY = floor + 1.23 * scale + (moving ? Math.abs(gait) * .09 : 0);
+  robot.root.position.lerp(new THREE.Vector3(position.x, bodyY, position.z), Math.min(1, dt * 12));
+  robot.body.rotation.set(0, 0, 0);
+  robot.root.rotation.y = THREE.MathUtils.lerp(robot.root.rotation.y, active ? .42 : 0, Math.min(1, dt * 8));
+  robot.headGroup.rotation.y = active ? .27 : Math.sin(time * 1.4) * .08;
+  robot.legL.hip.rotation.x = gait;
+  robot.legR.hip.rotation.x = -gait;
+  robot.legL.knee.rotation.x = Math.max(0, -gait);
+  robot.legR.knee.rotation.x = Math.max(0, gait);
+  robot.leftArm.shoulder.rotation.z = -.15;
+  robot.rightArm.shoulder.rotation.z = active ? .8 : .15;
+  robot.leftArm.shoulder.rotation.x = -gait * .6;
+  robot.rightArm.shoulder.rotation.x = active ? -.50 : gait * .6;
+  robot.rightArm.elbow.rotation.x = working ? -1.05 + Math.sin(time * 7) * .18 : active ? -.75 : -.14;
+  robot.leftArm.elbow.rotation.x = -.14;
+  for(const arm of [robot.leftArm,robot.rightArm]){
+    for(const {hinge,sign} of arm.jaws) hinge.rotation.z=sign*.14;
+  }
+}
+
+// Coordinated two-handed magnetic manipulation. The clamps open during
+// acquisition, close on the field lock and open again during release.
+export function poseMagnoGrip(robot,{grip=0,lift=0,slide=0,progress=0,hasSecond=false,working=true,heading=0}={}){
+  const opening=working ? .15+.85*(1-grip) : .30;
+  robot.body.rotation.x=-.08*grip;
+  robot.headGroup.rotation.y=(slide-.5)*.37+Math.sign(heading)*.27;
+  robot.root.rotation.y=heading;
+  const spread=hasSecond ? .84 : .35;
+  for(const [arm,sign] of [[robot.leftArm,-1],[robot.rightArm,1]]){
+    arm.shoulder.rotation.set(-.72-.6*lift,0,sign*(.26+spread*grip));
+    arm.elbow.rotation.x=-.32-.65*grip;
+    for(const {hinge,sign:jawSign} of arm.jaws) hinge.rotation.z=jawSign*opening*.64;
+  }
+  robot.legL.hip.rotation.x=robot.legR.hip.rotation.x=-.045*grip;
+  robot.legL.knee.rotation.x=robot.legR.knee.rotation.x=.09*grip;
 }

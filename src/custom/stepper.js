@@ -99,6 +99,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
 
   // Per-step visual trackers reset before evaluating each statement
   let stepReads = [];
+  const iterationStack = [];
   let stepEdges = [];
   let arithmetic = [];
   let pendingTemp = null; // tracks `t = a[i]` for C/Java 3-line swap detection
@@ -176,8 +177,10 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         'Runtime Error'
       );
     }
-    const vars = mark === 'done' ? { ...collectVars(), ...recorder.steps.at(-1)?.vars } : collectVars();
-    const uniqReads = [...new Set(stepReads)];
+    const previous = recorder.steps.at(-1);
+    const vars = mark === 'done' ? { ...previous?.vars, ...collectVars() } : collectVars();
+    const iteration = [...iterationStack].reverse().find(item => item.array === primaryArr);
+    const uniqReads = [...new Set([...stepReads, ...(iteration && mark !== 'done' ? [iteration.index] : [])])];
     const active = extra.active ?? uniqReads;
     if (graphCtx && !active.length && mark !== 'done') {
       const u = vars.u ?? vars.start;
@@ -227,6 +230,22 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     snapshot.line = line;
     if (output) { snapshot.output = output; output = ''; }
     snapshot.arithmetic = [...arithmetic];
+    if (primaryArr && !graphCtx && !grid) {
+      const scalarChanges = Object.entries(vars)
+        .filter(([name, value]) => Number.isFinite(value) && Number.isFinite(previous?.vars?.[name]) && !Object.is(value, previous.vars[name]))
+        .map(([name, value]) => ({ name, before: previous.vars[name], value }));
+      snapshot.arrayTrace = {
+        name: primaryArrName,
+        reads: uniqReads.filter(index => index >= 0 && index < primaryArr.length),
+        iteration: iteration && mark !== 'done' ? { index: iteration.index, variable: iteration.variable, value: iteration.value } : null,
+        changes: scalarChanges,
+        returned: extra.result,
+      };
+    }
+    if (!primaryArr && !graphCtx && !grid && !snapshot.number && arrForStage) {
+      snapshot.scalarStage = true;
+      snapshot.labels = Object.fromEntries(Object.entries(vars).filter(([, value]) => Number.isFinite(value)).slice(0, 8).map(([name, value], index) => [index, name + ': ' + value]));
+    }
     if (inputKind === 'number') {
       snapshot.number = { input: parsedInput.n, result: extra.result };
     }
@@ -769,13 +788,16 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
           resetStepTrackers();
           setVar(stmt.variable, arr[idx], false);
           if (arr === primaryArr) stepReads.push(idx);
-          record('loop', stmt.line, `For-each ${stmt.variable} = ${fmtShort(arr[idx])} (index ${idx}).`);
+          iterationStack.push({ array: arr, index: idx, variable: stmt.variable, value: arr[idx] });
           try {
+            record('loop', stmt.line, `For-each ${stmt.variable} = ${fmtShort(arr[idx])} (index ${idx}).`);
             execBlock(stmt.body);
           } catch (sig) {
             if (sig instanceof BreakSignal) break;
             if (sig instanceof ContinueSignal) continue;
             throw sig;
+          } finally {
+            iterationStack.pop();
           }
         }
         return;
@@ -835,11 +857,11 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     finalResult !== undefined
       ? `Finished execution. Returned ${fmtShort(finalResult)}.`
       : primaryArr
-      ? `Finished execution. Final array: [${primaryArr.join(', ')}].`
+      ? 'Finished execution. See the final program state below.'
       : 'Finished execution.';
   record('done', lastLine, doneNote, {
     result: finalResult,
-    sorted: primaryArr ? primaryArr.map((_, k) => k) : [],
+    sorted: [],
     doneLabel: finalResult !== undefined ? String(finalResult) : 'done!',
   });
 

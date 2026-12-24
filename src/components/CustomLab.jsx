@@ -224,7 +224,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
 
   return (
     <main id="lab" tabIndex={-1} className="mt-4 grid grid-cols-1 items-start gap-4 outline-none lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-      <ProgramAtmosphere name={customName} kind={applied.inputKind} className="page-atmosphere"/>
+      <ProgramAtmosphere name={customName} kind={applied.inputKind === 'none' ? (steps.at(-1)?.graph ? 'graph' : steps.at(-1)?.matrix?.stage ? 'matrix' : steps.at(-1)?.arrayTrace ? 'array' : 'none') : applied.inputKind} className="page-atmosphere"/>
       <div className="custom-title lg:col-span-2"><div><h2>Custom code studio</h2><p>Write, execute and inspect your program in C, Java or Python.</p></div><span>{busy ? 'Tracing…' : steps.length ? 'Trace ready' : 'Ready to code'}</span></div>
       {/* Left column: Code Editor + Test Input */}
       <section aria-label="Custom code editor" className="space-y-3">
@@ -467,7 +467,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
               step={step}
               prev={prev}
               skin={skin}
-              stepKey={'custom:' + applied.lang + ':' + applied.input + ':' + cur}
+              stepKey={'custom:' + JSON.stringify([applied.lang, applied.code, applied.input, applied.inputKind]) + ':' + cur}
               title={customName}
               kind={applied.inputKind}
               isLast={cur === last}

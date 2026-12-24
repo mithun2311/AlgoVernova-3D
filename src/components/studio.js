@@ -35,9 +35,9 @@ export function createFloor(scene) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#101d32';
+  ctx.fillStyle = '#071425';
   ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = '#253b56';
+  ctx.fillStyle = '#365b78';
   ctx.fillRect(126, 0, 4, 256);
   ctx.fillRect(0, 126, 256, 4);
   ctx.fillStyle = '#567291';
@@ -48,12 +48,12 @@ export function createFloor(scene) {
   grid.repeat.set(72, 72);
   grid.anisotropy = 4;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(62, 62),
-    new THREE.MeshStandardMaterial({ map: grid, metalness: 0.19, roughness: 0.76, transparent: true, opacity: 0.60, depthWrite: false }));
+    new THREE.MeshStandardMaterial({ map: grid, metalness: 0.19, roughness: 0.76, transparent: true, opacity: 0.34, depthWrite: false }));
   floor.rotation.set(-Math.PI / 2, 0, Math.PI / 5);
   floor.position.y = -0.72;
   floor.receiveShadow = true;
   scene.add(floor);
-  scene.fog = new THREE.Fog(0x101d30, 12, 20);
+  scene.fog = new THREE.Fog(0x0a1526, 16, 33);
 }
 
 export function contactGlow() {
