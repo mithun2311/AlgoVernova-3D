@@ -13,7 +13,7 @@ import {
   createBoneBadge3D,
   createWebRing3D,
 } from '../skins/actors3d.js';
-import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip } from '../skins/robot3d.js';
+import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip, stopRobotVisual } from '../skins/robot3d.js';
 import { createMagnoGripField, updateMagnoGripField } from '../skins/actorEffects.js';
 
 function frameGraph(camera, controls) {
@@ -470,6 +470,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     return () => {
       cancelAnimationFrame(animId);
       observer.disconnect();
+      stopRobotVisual(robot);
       disposeSceneObjects(scene);
       dir.shadow.dispose();
       environment.dispose();

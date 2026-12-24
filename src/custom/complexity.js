@@ -37,19 +37,42 @@ export function analyzeCustom({ code, lang, inputKind, ast, error }) {
     const bound = templateBounds[exact.id] || getComplexity(exact.label);
     return { ...(Array.isArray(bound) ? unpackComplexity(bound) : bound), status: 'Verified starter analysis' };
   }
-  const all = nodes(ast);
-  const functions = all.filter(n => n.type === 'FuncDecl');
+  const functions = ast.body.filter(n => n.type === 'FuncDecl');
   const entry = functions.find(n=>n.name==='main') || functions.at(-1);
+  const byName = new Map(functions.map(fn=>[fn.name,fn]));
+  const roots = ast.body.filter(n=>n.type!=='FuncDecl');
+  // Match the interpreter: explicit usage code is the root; otherwise invoke
+  // main (or the last defined function). Do not count unused declarations.
+  if (entry && (!roots.length || (lang !== 'py' && roots.every(n=>n.type==='VarDecl')))) roots.push(entry.body);
+  const reachable = [...roots];
+  const visited = new Set(), visiting = new Set();
+  let cyclic = false, unresolved = false;
+  function visit(body) {
+    for (const call of nodes(body).filter(n=>n.type==='CallExpr')) {
+      if (builtin.has(call.callee)) continue;
+      const fn = byName.get(call.callee);
+      if (!fn) { unresolved = true; continue; }
+      if (visiting.has(fn.name)) { cyclic = true; continue; }
+      if (visited.has(fn.name)) continue;
+      visiting.add(fn.name);
+      reachable.push(fn.body);
+      visit(fn.body);
+      visiting.delete(fn.name);
+      visited.add(fn.name);
+    }
+  }
+  visit(roots);
+  const all = nodes(reachable);
   const calls = all.filter(n=>n.type==='CallExpr');
   const alloc = all.filter(n=>n.type==='NewArray' || n.type==='ArrayLiteral' || (n.type==='VarDecl' && n.isArray));
-  const selfCalls = entry ? calls.filter(n => n.callee === entry.name) : [];
-  if (selfCalls.length || calls.some(n => !builtin.has(n.callee))) {
-    if (functions.length===1 && selfCalls.length===2 && !alloc.length && !all.some(n=>loopTypes.has(n.type)) &&
-        all.some(n=>n.type==='IfStmt') && selfCalls.every(call=>call.args[0]?.type==='BinaryExpr' && call.args[0].op==='-' && ident(call.args[0].left)===entry.params[0]?.name && literal(call.args[0].right) && call.args[0].right.value>0)) {
+  if (cyclic || unresolved) {
+    const recCalls = entry ? nodes(entry.body).filter(n=>n.type==='CallExpr' && n.callee===entry.name) : [];
+    if (functions.length===1 && recCalls.length===2 && !alloc.length && !all.some(n=>loopTypes.has(n.type)) &&
+        all.some(n=>n.type==='IfStmt') && recCalls.every(call=>call.args[0]?.type==='BinaryExpr' && call.args[0].op==='-' && ident(call.args[0].left)===entry.params[0]?.name && literal(call.args[0].right) && call.args[0].right.value>0)) {
       return {time:'O(2^n)',space:'O(n)',timeWhy:'Two recursive branches each reduce n by a positive constant; the call tree has at most exponential size.',spaceWhy:'Only one root-to-leaf chain of up to n recursive frames is active at a time.',status:'Conditional estimate',assumptions:'Assumes a reachable base case, constant nonrecursive work and no memoization. O(2^n) is an upper bound, not necessarily tight.'};
     }
-    const scalarRec = functions.length===1 && selfCalls.length===1 && !alloc.length && !all.some(n=>loopTypes.has(n.type));
-    const arg = selfCalls[0]?.args?.[0];
+    const scalarRec = functions.length===1 && recCalls.length===1 && !alloc.length && !all.some(n=>loopTypes.has(n.type));
+    const arg = recCalls[0]?.args?.[0];
     const param = entry?.params?.[0]?.name;
     if (scalarRec && arg?.type==='BinaryExpr' && ident(arg.left)===param && literal(arg.right) && arg.right.value>0 && ['-','/','//'].includes(arg.op) && all.some(n=>n.type==='IfStmt')) {
       const log = arg.op !== '-' && arg.right.value>1;
@@ -75,12 +98,12 @@ export function analyzeCustom({ code, lang, inputKind, ast, error }) {
   }
   const uncertainAllocation = [...allocationSizes.values()].some(n=>n<0);
   const maxAllocation = Math.max(0,...allocationSizes.values());
-  const allocatedInLoop = loops.some(loop=>nodes(loop.body).some(n=>(allocationSizes.get(n)||0)>0));
+  const callsUserFunction = calls.some(n => byName.has(n.callee));
+  const allocatedInLoop = loops.some(loop=>nodes(loop.body).some(n=>(allocationSizes.get(n)||0)>0 ||
+    (n.type==='CallExpr' && byName.has(n.callee) && maxAllocation>0)));
   const space = uncertainAllocation || allocatedInLoop ? 'Depends on allocation' : maxAllocation===2 ? 'O(n²)' : maxAllocation===1 ? 'O(n)' : 'O(1)';
   const spaceWhy = uncertainAllocation || allocatedInLoop ? 'The source creates arrays with complex sizes or inside loops. Peak memory depends on allocation lifetimes and references.' : maxAllocation ? 'Input-dependent array storage dominates working memory, assuming a fixed number of live arrays and dimensions bounded by n.' : 'No input-dependent array allocation or recursive calls were detected; scalar variables and fixed-size literals occupy constant working memory. Assumes helpers and output are not retained.';
   if (uncertainAllocation) return unknown('An allocation has a complex size expression. Manually evaluate initialization costs and loop bounds.',space,spaceWhy);
-  const roots = ast.body.filter(n=>n.type!=='FuncDecl');
-  if (entry) roots.push(entry.body);
   let failed = false; const reasons = [];
   // Each complexity term is [linear exponent, logarithmic exponent].
   const max = (a,b) => a[0] > b[0] || (a[0]===b[0]&&a[1]>=b[1]) ? a:b;
@@ -121,10 +144,15 @@ export function analyzeCustom({ code, lang, inputKind, ast, error }) {
     }
     failed=true;return [0,0];
   }
+  const fnCosts = new Map();
   function cost(n) {
     if(!n || typeof n!=='object')return [0,0];
     if(Array.isArray(n))return n.reduce((a,b)=>max(a,cost(b)),[0,0]);
     if(loopTypes.has(n.type)) return plus(loopBound(n),cost(n.body));
+    if(n.type==='CallExpr' && byName.has(n.callee)) {
+      if(!fnCosts.has(n.callee)) fnCosts.set(n.callee,cost(byName.get(n.callee).body));
+      return max(cost(n.args),fnCosts.get(n.callee));
+    }
     return Object.values(n).reduce((a,b)=>max(a,cost(b)),[Math.max(0,allocationSizes.get(n)||0),0]);
   }
   const [l,g]=cost(roots);
@@ -132,8 +160,8 @@ export function analyzeCustom({ code, lang, inputKind, ast, error }) {
   const format = (l,g)=>'O('+([l===1?'n':l>1?'n^'+l:'',g===1?'log n':g>1?'(log n)^'+g:''].filter(Boolean).join(' · ')||'1')+')';
   return {
     time:format(l,g),space,
-    timeWhy:loops.length ? [...new Set(reasons)].join(' ')+' Nested loops multiply bounds; consecutive blocks use the largest growth rate.' : maxAllocation ? 'Initializing an input-dependent array requires work proportional to its size.' : 'No loops or user-defined calls were detected. A fixed number of operations is executed.',
+    timeWhy:loops.length ? [...new Set(reasons)].join(' ')+' Nested loops multiply bounds; consecutive blocks use the largest growth rate.'+(callsUserFunction?' User-defined function bodies are included at their call sites.':'') : maxAllocation ? 'Initializing an input-dependent array requires work proportional to its size.' : 'No input-dependent loops or allocations were detected in reachable code. A fixed number of scalar operations is executed.',
     spaceWhy,status:'Structural estimate',
-    assumptions:'Conditional upper-growth estimate: n denotes the largest input-dependent bound. Assumes loop bounds scale no faster than n, progress is not changed by the body, fixed-width scalar operations, constant-cost helpers and terminating execution. Verify data-dependent behavior and output costs.',
+    assumptions:'Conditional upper-growth estimate: n denotes the largest input-dependent bound (for an array-processing function, its argument length, even when the demonstration passes a literal array). Assumes loop bounds scale no faster than n, progress is not changed by the body, fixed-width scalar operations, constant-cost helpers and terminating execution. Verify data-dependent behavior and output costs.',
   };
 }

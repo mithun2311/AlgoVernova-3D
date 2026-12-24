@@ -12,8 +12,9 @@ const MAX_CUSTOM_STEPS = 3000;
 const MAX_RECURSION = 35;
 
 class ReturnSignal {
-  constructor(value) {
+  constructor(value, info) {
     this.value = value;
+    this.info = info;
   }
 }
 class BreakSignal {}
@@ -52,6 +53,22 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
   let graphCtx = null;
   let grid = parsedInput.matrix;
   let output = '';
+  // Capture real return events, never infer results from a variable's name.
+  const copyValue = v => Array.isArray(v) ? v.map(copyValue) : v;
+  const returnsByCall = new WeakMap();
+  let lastRootReturn = null;
+  let lastRootBinding = null;
+  const currentFunction = () => callStack.at(-1)?.split('(')[0] || null;
+  function bindReturn(expr, name, value) {
+    const info = expr?.type === 'CallExpr' ? returnsByCall.get(expr) : null;
+    if (!info) return null;
+    const binding = { ...info, name, kind: 'assignment', value: copyValue(value) };
+    if (!frameStack.length) {
+      lastRootReturn = binding;
+      lastRootBinding = { name, value };
+    }
+    return binding;
+  }
   function watchArray(name, value) {
     if (graphCtx || !Array.isArray(value) || !value.length) return;
     if (!grid && value.every(row => Array.isArray(row) && row.length === value[0].length &&
@@ -230,6 +247,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     snapshot.line = line;
     if (output) { snapshot.output = output; output = ''; }
     snapshot.arithmetic = [...arithmetic];
+    if (extra.returnInfo) snapshot.returnInfo = { ...extra.returnInfo, value: copyValue(extra.returnInfo.value) };
     if (primaryArr && !graphCtx && !grid) {
       const scalarChanges = Object.entries(vars)
         .filter(([name, value]) => Number.isFinite(value) && Number.isFinite(previous?.vars?.[name]) && !Object.is(value, previous.vars[name]))
@@ -239,7 +257,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         reads: uniqReads.filter(index => index >= 0 && index < primaryArr.length),
         iteration: iteration && mark !== 'done' ? { index: iteration.index, variable: iteration.variable, value: iteration.value } : null,
         changes: scalarChanges,
-        returned: extra.result,
+        returned: extra.returnInfo?.value ?? extra.result,
       };
     }
     if (!primaryArr && !graphCtx && !grid && !snapshot.number && arrForStage) {
@@ -456,10 +474,10 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     if (!fn) {
       throw new CustomCodeError(node.line, `Unknown function "${name}".`, 'Unsupported Construct');
     }
-    return invokeFunc(fn, args, node.line);
+    return invokeFunc(fn, args, node.line, node);
   }
 
-  function invokeFunc(fn, argVals, callLine) {
+  function invokeFunc(fn, argVals, callLine, callNode = null) {
     if (callStack.length >= MAX_RECURSION) {
       throw new CustomCodeError(
         callLine,
@@ -488,12 +506,13 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
     resetStepTrackers();
     record('call', fn.line, `Enter ${frameLabel}.`);
 
-    let retVal = undefined;
+    let retVal = undefined, retInfo = null;
     try {
       execBlock(fn.body);
     } catch (sig) {
       if (sig instanceof ReturnSignal) {
         retVal = sig.value;
+        retInfo = sig.info;
       } else {
         throw sig;
       }
@@ -501,6 +520,14 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       frameStack.pop();
       callStack.pop();
       ({ stepReads, stepEdges, arithmetic, cells, written } = callerTrackers);
+    }
+    if (callNode) {
+      if (retInfo) returnsByCall.set(callNode, retInfo);
+      else returnsByCall.delete(callNode);
+    }
+    if (!frameStack.length && retInfo) {
+      lastRootReturn = retInfo;
+      lastRootBinding = null;
     }
     return retVal;
   }
@@ -605,7 +632,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
           }
           setVar(stmt.name, arrVal, true);
           watchArray(stmt.name, arrVal);
-          record('init', stmt.line, `Declare array ${stmt.name} = [${arrVal.join(', ')}].`);
+          record('init', stmt.line, `Declare array ${stmt.name} = [${arrVal.join(', ')}].`, {returnInfo:bindReturn(stmt.init, stmt.name, arrVal)});
         } else {
           const val = stmt.init ? evalExpr(stmt.init) : 0;
           setVar(stmt.name, val, true);
@@ -620,7 +647,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
           ) {
             pendingTemp = { varName: stmt.name, index: stepReads[0], value: val };
           }
-          record('init', stmt.line, `${stmt.name} = ${fmtShort(val)}.`);
+          record('init', stmt.line, `${stmt.name} = ${fmtShort(val)}.`, {returnInfo:bindReturn(stmt.init, stmt.name, val)});
         }
         return;
       }
@@ -641,7 +668,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
             swap: swapIndices,
           });
         } else {
-          record('assign', stmt.line, `${desc}.`);
+          record('assign', stmt.line, `${desc}.`, {returnInfo:stmt.op === '=' && stmt.target.type === 'Ident' ? bindReturn(stmt.value, stmt.target.name, val) : null});
         }
         return;
       }
@@ -805,8 +832,12 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
 
       case 'ReturnStmt': {
         const val = stmt.value ? evalExpr(stmt.value) : undefined;
-        record('return', stmt.line, val !== undefined ? `Return ${fmtShort(val)}.` : 'Return from function.');
-        throw new ReturnSignal(val);
+        const info = stmt.value && val !== undefined ? {
+          name: stmt.value.type === 'Ident' ? stmt.value.name : 'Return value',
+          value: copyValue(val), functionName: currentFunction(), kind: 'return',
+        } : null;
+        record('return', stmt.line, val !== undefined ? `Return ${fmtShort(val)}.` : 'Return from function.', {returnInfo:info, result:val});
+        throw new ReturnSignal(val, info);
       }
 
       case 'BreakStmt':
@@ -837,6 +868,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
       } catch (sig) {
         if (sig instanceof ReturnSignal) {
           finalResult = sig.value;
+          lastRootReturn = sig.info;
           break;
         }
         throw sig;
@@ -853,14 +885,28 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
 
   const lastLine = recorder.steps.length > 0 ? recorder.steps[recorder.steps.length - 1].line : 1;
   resetStepTrackers();
+  // A caller may overwrite its destination after a return. Do not display
+  // the old value as the current contents of that variable.
+  let finalInfo = lastRootReturn;
+  if (finalInfo && lastRootBinding &&
+      !Object.is(globalScope.get(lastRootBinding.name), lastRootBinding.value)) {
+    finalInfo = { ...finalInfo, name: 'Return value', kind: 'historical' };
+  }
+  if (finalInfo && lastRootBinding && Array.isArray(lastRootBinding.value) &&
+      JSON.stringify(lastRootBinding.value) !== JSON.stringify(finalInfo.value)) {
+    finalInfo = { ...finalInfo, name: 'Return value', kind: 'historical' };
+  }
   const doneNote =
     finalResult !== undefined
       ? `Finished execution. Returned ${fmtShort(finalResult)}.`
+      : finalInfo
+      ? `Finished execution. Last recorded function return: ${fmtShort(finalInfo.value)}.`
       : primaryArr
       ? 'Finished execution. See the final program state below.'
       : 'Finished execution.';
   record('done', lastLine, doneNote, {
     result: finalResult,
+    returnInfo: finalInfo,
     sorted: [],
     doneLabel: finalResult !== undefined ? String(finalResult) : 'done!',
   });

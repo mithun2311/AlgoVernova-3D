@@ -29,7 +29,7 @@ export default function TraceOperation({ step, prev }) {
         <div key={name}><span>{name}</span><s>{String(before)}</s><span className="operation-arrow">→</span><Value value={value}/></div>
       )}</div>}
       {final && <>
-        {returned !== undefined && <div className="operation-return"><span>Returned value</span><Value value={Array.isArray(returned) ? JSON.stringify(returned) : String(returned)}/></div>}
+        {returned !== undefined && !step.returnInfo && <div className="operation-return"><span>Returned value</span><Value value={Array.isArray(returned) ? JSON.stringify(returned) : String(returned)}/></div>}
         {state.length > 0 && <dl className="operation-state">{state.map(([name, value]) => <div key={name}><dt>{name}</dt><dd><Value value={value}/></dd></div>)}</dl>}
         <p className="operation-note">Values in the final state; not necessarily printed output.</p>
       </>}

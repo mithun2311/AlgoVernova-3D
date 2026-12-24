@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 function ell(rx, ry, rz, mat) {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat);
@@ -72,7 +73,80 @@ export function createRobot3D() {
     return {hip,knee};
   }
   const legL=makeLeg(-1),legR=makeLeg(1);body.add(legL.hip,legR.hip);
-  return {root,body,headGroup,leftArm,rightArm,leftHand:leftArm.hand,rightHand:rightArm.hand,legL,legR};
+  const robot = {root,body,headGroup,leftArm,rightArm,leftHand:leftArm.hand,rightHand:rightArm.hand,legL,legR};
+  // The original lightweight procedural model remains a graceful offline fallback.
+  // The Blender asset uses precisely the same joint pivots as the existing rig.
+  if (typeof window !== 'undefined') loadMagnoGripVisual(robot);
+  return robot;
+}
+
+// Coordinate names are shared with tools/build_magnogrip.py.
+export function robotVisualParts(robot) {
+  const parts = {body_visual:robot.body, head_visual:robot.headGroup};
+  for (const [side,arm,leg] of [['L',robot.leftArm,robot.legL],['R',robot.rightArm,robot.legR]]) {
+    parts['shoulder'+side+'_visual']=arm.shoulder;
+    parts['elbow'+side+'_visual']=arm.elbow;
+    parts['hand'+side+'_visual']=arm.hand;
+    arm.jaws.forEach(({hinge},i)=>{parts['jaw'+side+i+'_visual']=hinge;});
+    parts['hip'+side+'_visual']=leg.hip;
+    parts['knee'+side+'_visual']=leg.knee;
+  }
+  return parts;
+}
+function collectResources(object, resources) {
+  object.traverse(node=>{
+    if(node.geometry)resources.add(node.geometry);
+    for(const mat of [].concat(node.material||[])){
+      resources.add(mat);
+      for(const value of Object.values(mat))if(value?.isTexture)resources.add(value);
+    }
+  });
+}
+function releaseResources(object) {
+  const resources=new Set();collectResources(object,resources);
+  resources.forEach(resource=>resource.dispose());
+}
+export function stopRobotVisual(robot) {
+  if(robot)robot.root.userData.visualDisposed=true;
+}
+// Adopt the Blender meshes into the pre-existing JS articulation hierarchy.
+// Never attach the static preview pose or replace any animated pivot.
+export function installRobotVisual(robot, asset) {
+  const parts=Object.entries(robotVisualParts(robot));
+  const visualParts=parts.map(([name])=>asset.getObjectByName(name));
+  if(visualParts.some(part=>!part)||robot.root.userData.visualDisposed){
+    releaseResources(asset);return false;
+  }
+  const old=new Set();
+  parts.forEach(([,joint],i)=>{
+    for(const child of [...joint.children]){
+      if(child.isMesh||child.isLine){
+        collectResources(child,old);joint.remove(child);
+      }
+    }
+    const visual=visualParts[i];
+    // glTF converts Blender's Z-up orientation to Y-up on export.
+    visual.removeFromParent();visual.position.set(0,0,0);
+    visual.traverse(node=>{
+      if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}
+    });
+    joint.add(visual);
+  });
+  old.forEach(resource=>resource.dispose());
+  releaseResources(asset);
+  robot.root.userData.visualReady=true;
+  return true;
+}
+function loadMagnoGripVisual(robot){
+  const base=import.meta.env?.BASE_URL || '/';
+  const url=base+'actors/magnogrip.glb';
+  new GLTFLoader().load(url,gltf=>{
+    if(!installRobotVisual(robot,gltf.scene)&&!robot.root.userData.visualDisposed){
+      console.warn('MagnoGrip model has missing rig parts; using lightweight robot.');
+    }
+  },undefined,error=>{
+    if(!robot.root.userData.visualDisposed)console.warn('MagnoGrip asset unavailable; using lightweight robot.',error);
+  });
 }
 
 // Animated status ring placed over each visited graph node.

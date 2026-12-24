@@ -12,7 +12,7 @@ import {
   createExamCone3D,
   createWebCocoon3D,
 } from '../skins/actors3d.js';
-import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip } from '../skins/robot3d.js';
+import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip, stopRobotVisual } from '../skins/robot3d.js';
 import { createMagnoGripField, updateMagnoGripField, createActorImpact, updateActorImpact } from '../skins/actorEffects.js';
 import { MOTION_DURATION, clamp01, consecutiveStep, planBlockMotion, motionPhase, blockPose } from '../engine/actorMotion.js';
 function frameStage(camera, controls, tiles, skin) {
@@ -732,6 +732,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       cancelAnimationFrame(animId);
       observer.disconnect();
       keyLight.shadow.dispose();
+      stopRobotVisual(robot);
       disposeSceneObjects(scene);
       environment.dispose();
       pmrem.dispose();

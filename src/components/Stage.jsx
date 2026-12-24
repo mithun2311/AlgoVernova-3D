@@ -5,6 +5,7 @@ import GridStage from './GridStage.jsx';
 import TraceOperation from './TraceOperation.jsx';
 import { numberVisual } from '../engine/traceVisual.js';
 import Icon from './Icon.jsx';
+import ResultRegister from './ResultRegister.jsx';
 
 const ArrayStage3D = lazy(() => import('./ArrayStage3D.jsx'));
 const GraphStage3D = lazy(() => import('./GraphStage3D.jsx'));
@@ -81,6 +82,7 @@ export default function Stage({ step, prev, skin, stepKey, title, group, kind, i
           {opBadge && <div className="pointer-events-none absolute z-10 bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-amber-400/40 bg-slate-950/85 px-4 py-1 font-mono text-sm font-bold tracking-wide text-amber-300 shadow-lg backdrop-blur">{opBadge}</div>}
         </div>
       )}
+      <ResultRegister info={step.returnInfo} final={isLast}/>
       {digit && <div className="numeric-register-detail"><h3>Digit registers and calculations</h3>
         <NumberTrace step={step} prev={prev} digitMode={/reverse.?number|digit.?sum|sum.?of.?digits|sum.?digits|digit.?stats|reversed_number|\breverse\b/i.test(title || '')}/>
       </div>}
