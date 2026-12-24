@@ -48,7 +48,7 @@ export function createFloor(scene) {
   grid.repeat.set(72, 72);
   grid.anisotropy = 4;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(62, 62),
-    new THREE.MeshStandardMaterial({ map: grid, metalness: 0.19, roughness: 0.76 }));
+    new THREE.MeshStandardMaterial({ map: grid, metalness: 0.19, roughness: 0.76, transparent: true, opacity: 0.60, depthWrite: false }));
   floor.rotation.set(-Math.PI / 2, 0, Math.PI / 5);
   floor.position.y = -0.72;
   floor.receiveShadow = true;

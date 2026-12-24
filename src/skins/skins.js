@@ -25,13 +25,21 @@ export const SKINS = [
     blurb: 'Nose-Plow & Fetch: a beagle bulldozes one bar along the floor with its snout (dust flies!) while the other bounds over it. On graphs he gallops along edges and buries a bone on each visited node.',
   },
   {
+    id: 'robot',
+    name: 'Robot',
+    emoji: '\u{1F916}',
+    partner: null,
+    silk: false,
+    blurb: 'A metallic scanning robot with a glowing visor. Hovers over active values, moves data with energy beams and marks visited graph nodes with teal status rings.',
+  },
+  {
     id: 'exam',
-    name: 'Exam Mode',
+    name: 'Normal',
     emoji: null,
     partner: null,
     silk: false,
     clean: true,
-    blurb: 'Clean 3D glowing pointer cones with zero character distraction, ideal for lab exams and projectors.',
+    blurb: 'Clean 3D glowing pointer cones with zero character distraction, ideal for focused learning and projectors.',
   },
 ];
 

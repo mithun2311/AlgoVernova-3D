@@ -30,7 +30,7 @@ export function formatCalculation({ left, right, operator, result }) {
 
 function Calculation({ operation }) {
   const { left, right, operator, result, integerDivision } = operation;
-  const digitOperation = operator === '%' && right === 10 && Number.isSafeInteger(left) && (result === left % 10 || left >= 0);
+  const digitOperation = operator === '%' && right === 10 && Number.isSafeInteger(left) && result === left % 10;
   const quotient = operator === '%' ? Math.round((left - result) / right) : result;
   const remainder = operator === '%' ? result : left - quotient * right;
   const showSplit = (integerDivision || operator === '%') && [left, right, quotient, remainder, quotient * right].every(Number.isSafeInteger);
@@ -42,7 +42,7 @@ function Calculation({ operation }) {
       </div>
       <div className="calculation-line">
         <Digits value={left} tail={digitOperation} />
-        <span>{OP_SYMBOLS[operator] || operator}</span>
+        <span className="calculation-symbol">{OP_SYMBOLS[operator] || operator}</span>
         <Digits value={right} />
         <span>=</span>
         <span className="calculation-result"><Digits value={result} /></span>
@@ -58,9 +58,10 @@ function Calculation({ operation }) {
   );
 }
 
-export default function NumberTrace({ step, prev }) {
+export default function NumberTrace({ step, prev, digitMode = false }) {
   const { input, result } = step.number;
   const values = Object.entries(step.vars).filter(([, value]) => Number.isFinite(value));
+  const friendly = name => digitMode && ({n:'Remaining number', d:'Extracted digit', digit:'Extracted digit', rev:'Reversed number', reversed:'Reversed number', reversed_number:'Reversed number', sum:'Digit sum', total:'Running total', sign:'Sign'})[name];
   if (result !== undefined) values.push(['Returned value', result]);
 
   return (
@@ -72,14 +73,14 @@ export default function NumberTrace({ step, prev }) {
       {values.length > 0 && (
         <dl className="number-registers">
           {values.map(([name, value]) => (
-            <div key={name} className={Object.is(prev?.vars[name], value) ? '' : 'number-changed'}>
-              <dt>{name}</dt>
+            <div key={name} className={Object.is(prev?.vars?.[name], value) ? '' : 'number-changed'}>
+              <dt>{friendly(name) || name}{friendly(name) && <code> · {name}</code>}</dt>
               <dd>{typeof value === 'number' ? <Digits value={value} /> : String(value)}</dd>
             </div>
           ))}
         </dl>
       )}
-      {step.arithmetic.length > 0 && (
+      {(step.arithmetic || []).length > 0 && (
         <ol className="calculation-list" aria-label="Calculations on this line">
           {step.arithmetic.map((operation, i) => <Calculation operation={operation} key={i} />)}
         </ol>

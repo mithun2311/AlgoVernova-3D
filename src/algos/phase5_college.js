@@ -96,13 +96,13 @@ const sumDigitsReverse = {
     ].join('\n'),
     py: [
       'def digit_stats(n):',
-      '    total, rev = 0, 0',
+      '    sum, rev = 0, 0',
       '    while n > 0:',
       '        d = n % 10',
-      '        total += d',
+      '        sum += d',
       '        rev = rev * 10 + d',
       '        n //= 10',
-      '    return total, rev',
+      '    return sum, rev',
     ].join('\n'),
   },
   marks: {
@@ -117,25 +117,34 @@ const sumDigitsReverse = {
   run({ n }) {
     if (n < 0) throw new InputError('Enter a non-negative integer for Sum of Digits.');
     const rec = createRecorder();
-    let rem = String(n).split('').map(Number);
     let cur = n;
     let sum = 0;
     let rev = 0;
-    rec.push('init', { arr: [...rem], vars: { n: cur, sum, rev }, note: `Start with n = ${cur}, sum = 0, rev = 0.` });
+    const emit = (mark, vars, note, arithmetic = []) => {
+      rec.push(mark, { vars, note });
+      Object.assign(rec.steps.at(-1), { number: { input: n }, arithmetic });
+    };
+    emit('init', { n: cur, sum, rev }, `Start with n = ${cur}, sum = 0, rev = 0.`);
     while (cur > 0) {
-      const lastIdx = rem.length - 1;
-      rec.push('loop', { arr: [...rem], active: [lastIdx], vars: { n: cur, sum, rev }, note: `n = ${cur} > 0, inspect last digit ${rem[lastIdx]}.` });
+      emit('loop', { n: cur, sum, rev }, `n = ${cur} > 0. Inspect the ones digit.`);
       const d = cur % 10;
-      rec.push('mod', { arr: [...rem], active: [lastIdx], vars: { n: cur, d, sum, rev }, note: `Extract last digit d = ${cur} % 10 = ${d}.` });
+      emit('mod', { n: cur, d, sum, rev }, `Extract d = ${cur} % 10 = ${d}.`,
+        [{ left:cur, right:10, operator:'%', result:d }]);
+      const previousSum = sum;
       sum += d;
-      rec.push('add', { arr: [...rem], active: [lastIdx], colors: { [lastIdx]: 'cons' }, vars: { n: cur, d, sum, rev }, note: `sum += ${d} -> sum = ${sum}.` });
+      emit('add', { n: cur, d, sum, rev }, `Add digit ${d} to the sum.`,
+        [{ left:previousSum, right:d, operator:'+', result:sum }]);
+      const previousReverse = rev;
       rev = rev * 10 + d;
-      rec.push('rev', { arr: [...rem], active: [lastIdx], colors: { [lastIdx]: 'vowel' }, vars: { n: cur, d, sum, rev }, note: `rev = rev * 10 + ${d} -> rev = ${rev}.` });
+      emit('rev', { n: cur, d, sum, rev }, `Shift the reversed value left one decimal place and add ${d}.`,
+        [{ left:previousReverse, right:10, operator:'*', result:previousReverse*10 },
+         { left:previousReverse*10, right:d, operator:'+', result:rev }]);
+      const previous = cur;
       cur = Math.floor(cur / 10);
-      rem = rem.slice(0, -1);
-      rec.push('div', { arr: rem.length ? [...rem] : [sum, rev], labels: rem.length ? {} : { 0: 'Σ:' + sum, 1: '↺:' + rev }, colors: rem.length ? {} : { 0: 'cons', 1: 'vowel' }, vars: { n: cur, sum, rev }, note: `Drop last digit: n = ${cur}.` });
+      emit('div', { n: cur, sum, rev }, `Remove the processed digit. Remaining number = ${cur}.`,
+        [{ left:previous, right:10, operator:'/', result:cur, integerDivision:true }]);
     }
-    rec.push('done', { arr: [sum, rev], labels: { 0: 'Σ:' + sum, 1: '↺:' + rev }, colors: { 0: 'cons', 1: 'vowel' }, sorted: [0, 1], doneLabel: `sum=${sum} · rev=${rev}`, vars: { n: cur, sum, rev }, note: `Done! Sum of digits = ${sum} (cyan), Reversed = ${rev} (pink).` });
+    emit('done', { n: cur, sum, rev }, `Done! Sum of digits = ${sum}; reversed number = ${rev}.`);
     return rec.steps;
   },
 };
@@ -699,11 +708,11 @@ const countingSort = {
   code: {
     c: [
       'void countingSort(int a[], int n, int maxVal) {',
-      '    int count[maxVal + 1];',
+      '    int count[maxVal + 1]; for (int v = 0; v <= maxVal; v++) count[v] = 0;',
       '    for (int i = 0; i < n; i++) count[a[i]]++;',
       '    int idx = 0;',
       '    for (int v = 0; v <= maxVal; v++)',
-      '        while (count[v]-- > 0) a[idx++] = v;',
+      '        while (count[v] > 0) { a[idx++] = v; count[v]--; }',
       '}',
     ].join('\n'),
     java: [
@@ -712,7 +721,7 @@ const countingSort = {
       '    for (int x : a) count[x]++;',
       '    int idx = 0;',
       '    for (int v = 0; v <= maxVal; v++)',
-      '        while (count[v]-- > 0) a[idx++] = v;',
+      '        while (count[v] > 0) { a[idx++] = v; count[v]--; }',
       '}',
     ].join('\n'),
     py: [

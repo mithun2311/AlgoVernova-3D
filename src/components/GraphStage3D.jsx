@@ -13,6 +13,7 @@ import {
   createBoneBadge3D,
   createWebRing3D,
 } from '../skins/actors3d.js';
+import { createRobot3D, createRobotMarker3D } from '../skins/robot3d.js';
 
 function frameGraph(camera, controls) {
   camera.position.set(0, 7.6, 8.65);
@@ -50,13 +51,21 @@ function makeBadgeSprite(text, textColor = '#f8fafc', bgColor = 'rgba(15, 23, 42
   return new THREE.Sprite(mat);
 }
 
-export default function GraphStage3D({ step, skin, resetNonce, stepDuration, stepKey }) {
+export default function GraphStage3D({ step, skin, resetNonce, stepDuration, stepKey, orbitEnabled = true }) {
   const mountRef = useRef(null);
   const stateRef = useRef({ step, skin });
   stateRef.current = { step, skin, stepDuration };
 
   const cameraRef = useRef(null);
   const controlsRef = useRef(null);
+  const orbitRef = useRef(orbitEnabled);
+  orbitRef.current = orbitEnabled;
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    controls.enabled = orbitEnabled;
+    controls.domElement.style.touchAction = orbitEnabled ? 'none' : 'pan-y pinch-zoom';
+  }, [orbitEnabled]);
   const [webglError, setWebglError] = useState(false);
 
   useEffect(() => {
@@ -106,6 +115,8 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     controls.maxPolarAngle = 1.36;
     frameGraph(camera, controls);
     controlsRef.current = controls;
+    controls.enabled = orbitRef.current;
+    controls.domElement.style.touchAction = orbitRef.current ? 'none' : 'pan-y pinch-zoom';
 
     scene.add(new THREE.HemisphereLight(0xe3efff, 0x2c4269, 0.66));
     const dir = new THREE.DirectionalLight(0xfff6ea, 2.15);
@@ -125,7 +136,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     scene.add(graphGroup);
 
     // Only construct an actor when the student selects it.
-    let cat, puppy, spider;
+    let cat, puppy, spider, robot;
     function attach(make, scale) {
       const actor = make();
       actor.root.scale.setScalar(scale);
@@ -151,6 +162,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     };
     const makeMarker = (id) => {
       if (id === 'spider') return createWebRing3D();
+      if (id === 'robot') return createRobotMarker3D();
       if (id === 'cat') { const m = createPawBadge3D(); m.scale.setScalar(0.85); return m; }
       if (id === 'puppy') { const m = createBoneBadge3D(); m.scale.setScalar(0.9); return m; }
       return null;
@@ -363,7 +375,10 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
         if (sk.id === 'cat') cat ??= attach(createCat3D, 1.25);
         if (sk.id === 'puppy') puppy ??= attach(createPuppy3D, 1.1);
         if (sk.id === 'spider') spider ??= attach(createSpiderMan3D, 0.85);
+        if (sk.id === 'robot') robot ??= attach(createRobot3D, 0.85);
         if (spider) spider.root.visible = sk.id === 'spider';
+        if (robot) robot.root.visible = sk.id === 'robot' && !!actPos;
+        webBeamMat.color.setHex(sk.id === 'robot' ? 0x76f9e7 : 0xf8fafc);
         if (cat) cat.root.visible = sk.id === 'cat' && !!actPos;
         if (puppy) puppy.root.visible = sk.id === 'puppy' && !!actPos;
         examA.visible = sk.id === 'exam' && !!actPos;
@@ -396,6 +411,25 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
               webBeam.scale.set(1, len, 1);
               webBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirv.normalize());
             }
+          }
+        } else if (sk.id === 'robot' && actPos) {
+          const p = hopPos || actPos;
+          robot.root.position.lerp(new THREE.Vector3(p.x, p.y + 1.75 + Math.sin(t * 3) * .06, p.z), Math.min(1, dt * 12));
+          robot.root.rotation.y = THREE.MathUtils.lerp(robot.root.rotation.y, heading ?? 0, dt * 7);
+          robot.body.rotation.x = moving ? -.14 : 0;
+          robot.legL.knee.rotation.x = .36;
+          robot.legR.knee.rotation.x = .36;
+          robot.rightArm.shoulder.rotation.z = .35;
+          robot.rightArm.elbow.rotation.x = -.43;
+          robot.root.updateMatrixWorld(true);
+          const hand = robot.rightHand.getWorldPosition(new THREE.Vector3());
+          const direction = new THREE.Vector3().subVectors(actPos, hand);
+          const length = direction.length();
+          if (length > .05) {
+            webBeam.visible = true;
+            webBeam.position.copy(hand).addScaledVector(direction, .5);
+            webBeam.scale.set(1, length, 1);
+            webBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
           }
         } else if (sk.id === 'cat' && actPos) {
           const arc = moving ? Math.sin(Math.PI * hp) * 0.56 : 0;

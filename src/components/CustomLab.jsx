@@ -1,24 +1,26 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { LANGS } from '../engine/lines.js';
-import { getInputKind, InputError } from '../engine/input.js';
+import { getInputKind } from '../engine/input.js';
 import { humanize } from '../engine/format.js';
 import { stepInterval } from '../engine/playback.js';
-import { syncUrl } from '../engine/share.js';
+import { syncUrl, readShareParams } from '../engine/share.js';
 import { playStepSound } from '../engine/sound.js';
 import { panels } from '../panels/index.js';
-import { CustomCodeError, DOCUMENTED_SUBSET } from '../custom/ast.js';
-import { runCustomCode } from '../custom/stepper.js';
+import { DOCUMENTED_SUBSET } from '../custom/ast.js';
 import { CUSTOM_TEMPLATES, CUSTOM_INPUT_KINDS } from '../custom/presets.js';
 import Stage from './Stage.jsx';
 import Watch from './Watch.jsx';
 import TraceTable from './TraceTable.jsx';
 import Controls from './Controls.jsx';
+import ComplexityPanel from './ComplexityPanel.jsx';
+import ProgramAtmosphere from './ProgramAtmosphere.jsx';
+import { analyzeCustom } from '../custom/complexity.js';
 
 const CHIP =
   'rounded-full border border-slate-600 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-100 hover:bg-slate-700';
 
 function readCustomParams() {
-  const params = new URLSearchParams(window.location.search);
+  const params = readShareParams();
   const p = params.get('mode') === 'custom' ? params : new URLSearchParams();
   const lang = LANGS.some((l) => l.id === p.get('lang')) ? p.get('lang') : 'py';
   const inputKind = CUSTOM_INPUT_KINDS.some((k) => k.id === p.get('inputKind')) ? p.get('inputKind') : 'none';
@@ -30,25 +32,6 @@ function readCustomParams() {
     code,
     step: Math.max(0, parseInt(p.get('step'), 10) || 0),
   };
-}
-
-function executeSafely(code, lang, inputKind, inputText) {
-  if (!code.trim()) return { steps: [], error: null };
-  try {
-    const res = runCustomCode({ code, lang, inputKind, inputText });
-    return { steps: res.steps, error: null };
-  } catch (e) {
-    if (e instanceof CustomCodeError) {
-      return { steps: [], error: { kind: e.kind, line: e.line, message: e.message } };
-    }
-    if (e instanceof InputError) {
-      return { steps: [], error: { kind: 'Input Error', line: null, message: e.message } };
-    }
-    return {
-      steps: [],
-      error: { kind: 'Error', line: null, message: e && e.message ? e.message : String(e) },
-    };
-  }
 }
 
 export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true }) {
@@ -65,9 +48,10 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
     input: init.input,
   }));
 
-  const [runState, setRunState] = useState(() =>
-    executeSafely(init.code, init.lang, init.inputKind, init.input)
-  );
+  const [runState, setRunState] = useState({steps:[], ast:null, error:null});
+  const [busy, setBusy] = useState(false);
+  const workerRef = useRef(null);
+  const timerRef = useRef(null);
   const [idx, setIdx] = useState(init.step);
   const [playing, setPlaying] = useState(false);
   const [reveal, setReveal] = useState(false);
@@ -94,12 +78,32 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
   }, [cur, last, soundOn, step]);
 
   const runNow = useCallback((nextCode, nextLang, nextKind, nextInput) => {
-    const res = executeSafely(nextCode, nextLang, nextKind, nextInput);
+    workerRef.current?.terminate();
+    clearTimeout(timerRef.current);
+    workerRef.current = null;
     setApplied({ code: nextCode, lang: nextLang, inputKind: nextKind, input: nextInput });
-    setRunState(res);
-    setIdx(0);
-    setPlaying(false);
+    setRunState({steps:[],ast:null,error:null});
+    setIdx(0); setPlaying(false);
+    if (!nextCode.trim()) { setBusy(false); return; }
+    setBusy(true);
+    let worker;
+    try { worker = new Worker(new URL('../custom/trace.worker.js', import.meta.url), {type:'module'}); }
+    catch { setBusy(false);setRunState({steps:[],ast:null,error:{kind:'Browser Error',message:'Unable to start the tracing worker. Try a supported browser.'}});return; }
+    workerRef.current = worker;
+    const complete = result => {
+      if(workerRef.current!==worker) return;
+      clearTimeout(timerRef.current);worker.terminate();workerRef.current=null;
+      setRunState(result);setBusy(false);
+    };
+    worker.onmessage = ({data}) => complete(data);
+    worker.onerror = () => complete({steps:[],ast:null,error:{kind:'Worker Error',message:'Execution could not be completed. Check your code or try a smaller input.'}});
+    timerRef.current = setTimeout(()=>complete({steps:[],ast:null,error:{kind:'Time Limit',message:'Execution exceeded 8 seconds. Try a smaller input or check your loops.'}}),8000);
+    worker.postMessage({code:nextCode,lang:nextLang,inputKind:nextKind,inputText:nextInput});
   }, []);
+  useEffect(() => {
+    if(init.code) { runNow(init.code,init.lang,init.inputKind,init.input); setIdx(init.step); }
+    return ()=>{workerRef.current?.terminate();workerRef.current=null;clearTimeout(timerRef.current);};
+  },[init,runNow]);
 
   const handleLangChange = (newLang) => {
     setLang(newLang);
@@ -212,11 +216,16 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
   }, [active, activeLine, tracingDraft]);
   const kindObj = getInputKind(inputKind);
   const dummyAlgo = { marks: {} };
+  const analysis = useMemo(()=>analyzeCustom({...applied, ast:runState.ast,error:runState.error}),[applied,runState.ast,runState.error]);
+  const appliedTemplate = CUSTOM_TEMPLATES.find(t=>t.code[applied.lang]===applied.code);
+  const customName = appliedTemplate?.label || (applied.code.trim() ? applied.code.slice(0,240) : 'Custom Code');
 
   if (!active) return null;
 
   return (
     <main id="lab" tabIndex={-1} className="mt-4 grid grid-cols-1 items-start gap-4 outline-none lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+      <ProgramAtmosphere name={customName} kind={applied.inputKind} className="page-atmosphere"/>
+      <div className="custom-title lg:col-span-2"><div><h2>Custom code studio</h2><p>Write, execute and inspect your program in C, Java or Python.</p></div><span>{busy ? 'Tracing…' : steps.length ? 'Trace ready' : 'Ready to code'}</span></div>
       {/* Left column: Code Editor + Test Input */}
       <section aria-label="Custom code editor" className="space-y-3">
         <div className="rounded-xl border border-slate-700 bg-slate-900 p-3">
@@ -311,6 +320,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
               ref={textareaRef}
               aria-label="Custom source code editor"
               value={codeDraft}
+              maxLength={24000}
               placeholder="Write or paste your code here"
               onChange={(e) => setCodeDraft(e.target.value)}
               onKeyDown={handleEditorKeyDown}
@@ -336,11 +346,11 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
             </p>
             <button
               type="button"
-              disabled={!codeDraft.trim()}
+              disabled={!codeDraft.trim() || busy}
               onClick={() => runNow(codeDraft, lang, inputKind, inputDraft)}
               className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-sky-400"
             >
-              Run &amp; Trace Code
+              {busy ? 'Tracing…' : 'Run & Trace Code'}
             </button>
           </div>
         </div>
@@ -458,7 +468,8 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
               prev={prev}
               skin={skin}
               stepKey={'custom:' + applied.lang + ':' + applied.input + ':' + cur}
-              title="Custom Code"
+              title={customName}
+              kind={applied.inputKind}
               isLast={cur === last}
               isSleeping={!playing && cur === 0}
               stepDuration={playing ? (stepInterval(speed)) / 1000 : undefined}
@@ -496,7 +507,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
           </>
         ) : (
           <div className="rounded-xl border border-slate-700 bg-slate-900 p-6 text-center text-sm text-slate-300">
-            {error ? 'Fix the reported error and run the code again.' :
+            {busy ? 'Executing your program in an isolated worker…' : error ? 'Fix the reported error and run the code again.' :
               'Write or paste a program, then choose Run & Trace Code to see its execution here.'}
           </div>
         )}
@@ -532,6 +543,7 @@ export default function CustomLab({ active, skin, speed, onSpeed, soundOn = true
           />
         </section>
       )}
+      <div className="lg:col-span-2"><ComplexityPanel analysis={busy ? {...analysis,status:'Tracing…'} : analysis} steps={steps} custom stale={!tracingDraft || inputDraft !== applied.input || inputKind !== applied.inputKind}/></div>
     </main>
   );
 }

@@ -1,4 +1,5 @@
-// Time/Space complexity & college viva/concept notes for built-in algorithms.
+// Concept notes for built-in algorithms; complexity is centralized in complexity.js.
+import { getComplexity } from './complexity.js';
 export const ALGO_META = {
   'Bubble Sort (early exit)': {
     time: 'O(n²)',
@@ -214,11 +215,7 @@ export const ALGO_META = {
 };
 
 export function getAlgoMeta(name) {
-  return (
-    ALGO_META[name] || {
-      time: 'Custom',
-      space: 'Custom',
-      concept: 'Step-by-step live AST execution trace.',
-    }
-  );
+  const concept = ALGO_META[name]?.concept || 'Step-by-step algorithm execution trace.';
+  const { time, space } = getComplexity(name);
+  return { time, space, concept };
 }

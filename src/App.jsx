@@ -5,7 +5,7 @@ import { SKINS, getSkin } from './skins/skins.js';
 import { LANGS, lineFor } from './engine/lines.js';
 import { humanize } from './engine/format.js';
 import { readPlaybackRate, stepInterval } from './engine/playback.js';
-import { readParams, syncUrl, buildShareUrl } from './engine/share.js';
+import { readParams, readShareParams, syncUrl, buildShareUrl } from './engine/share.js';
 import { playStepSound } from './engine/sound.js';
 import { getAlgoMeta } from './engine/meta.js';
 import { panels } from './panels/index.js';
@@ -18,6 +18,9 @@ import TraceTable from './components/TraceTable.jsx';
 import Controls from './components/Controls.jsx';
 import InputBar from './components/InputBar.jsx';
 import CustomLab from './components/CustomLab.jsx';
+import ComplexityPanel from './components/ComplexityPanel.jsx';
+import ProgramAtmosphere from './components/ProgramAtmosphere.jsx';
+import { getComplexity } from './engine/complexity.js';
 
 function runAlgo(algo, text) {
   try {
@@ -53,7 +56,7 @@ function initialState() {
     if (res.error) error = 'The shared input was not valid (' + res.error + ') so the default input is shown.';
     else text = p.input;
   }
-  const rate = readPlaybackRate(new URLSearchParams(window.location.search));
+  const rate = readPlaybackRate(readShareParams());
   return {
     algoName: algo.name,
     text,
@@ -109,6 +112,7 @@ function Lab() {
   const step = steps[cur];
   const prev = cur > 0 ? steps[cur - 1] : null;
   const meta = algo.meta ?? getAlgoMeta(algoName);
+  const complexity = getComplexity(algoName);
 
   const prevStepRef = useRef({ cur, algoName, mode });
   useEffect(() => {
@@ -219,6 +223,7 @@ function Lab() {
       style.setProperty('--glow-x', event.clientX + 'px');
       style.setProperty('--glow-y', event.clientY + 'px');
     }}>
+      {mode === 'library' && <ProgramAtmosphere name={algoName} group={algo.group} kind={algo.kind} className="page-atmosphere" />}
       <a
         href="#lab"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-sky-500 focus:px-3 focus:py-2 focus:text-slate-950"
@@ -252,7 +257,7 @@ function Lab() {
               aria-label="Sound" title={soundOn ? 'Mute sound' : 'Enable sound'}>
               <Icon name={soundOn ? 'volume' : 'mute'} size={19} />
             </button>
-            <button className="secondary-button share" onClick={share} aria-label={shareMsg || 'Share'}>
+            <button className="secondary-button share" onClick={share} aria-label={shareMsg || 'Share'} title={mode === 'custom' ? 'Copy share link including executed code and input' : 'Copy algorithm preset link'}>
               <Icon name={shareMsg ? 'check' : 'share'} /><span>{shareMsg || 'Share'}</span>
             </button>
           </div>
@@ -282,11 +287,12 @@ function Lab() {
             </aside>
             <div className="lesson">
             <section className="algorithm-bar">
+              <div className="lesson-category">{algo.group}</div>
               <div className="algorithm-row">
                 <Library dialog={library} category={topic} setCategory={setTopic} browse={browse} algo={algo} groups={allGroups} total={algorithms.length} onSelect={changeAlgo} />
                 <div className="complexity">
-                  <span><Icon name="clock" size={15} />Time <b>{meta.time}</b></span>
-                  <span><Icon name="layers" size={15} />Space <b>{meta.space}</b></span>
+                  <span><Icon name="clock" size={15} />Time <b>{complexity.time}</b></span>
+                  <span><Icon name="layers" size={15} />Space <b>{complexity.space}</b></span>
                   <button className="secondary-button" onClick={() => setShowConcept(v => !v)} aria-expanded={showConcept}>
                     <Icon name="book" />{showConcept ? 'Hide notes' : 'Study notes'}
                   </button>
@@ -299,7 +305,7 @@ function Lab() {
                     {algo.hint}
                   </p>
                   <p className="rounded-lg bg-slate-950/70 px-3 py-2 text-slate-200">
-                    <strong className="text-sky-300">Exam / Viva Concept: </strong>
+                    <strong className="text-sky-300">Core concept: </strong>
                     {meta.concept}
                   </p>
                 </div>
@@ -307,7 +313,11 @@ function Lab() {
             </section>
 
             <div className={wide ? 'workspace wide' : 'workspace'}>
-              <section aria-label="Visualisation and controls">
+              <section aria-label="Code and Live Variable Watch" className="inspector">
+                <CodeView algo={algo} lang={lang} onLang={setLang} activeLine={activeLine} />
+                <Watch vars={step.vars} prev={prev} stepLabel={humanize(step.mark)} />
+              </section>
+              <section id="lesson-visualization" className="lesson-visualization" aria-label="Visualisation and controls">
                 <div className="panel simulator">
                   <Stage
                     prev={prev}
@@ -317,6 +327,8 @@ function Lab() {
                     skin={skin}
                     stepKey={algoName + ':' + applied + ':' + cur}
                     title={algoName}
+                    group={algo.group}
+                    kind={algo.kind}
                     isLast={cur === last}
                     isSleeping={!playing && cur === 0}
                     stepDuration={playing ? (stepInterval(speed)) / 1000 : undefined}
@@ -344,10 +356,6 @@ function Lab() {
                 <InputBar kind={algo.kind} value={draft} onChange={setDraft} onApply={apply} error={error} presets={algo.presets} />
               </section>
 
-              <section aria-label="Code and Live Variable Watch" className="inspector">
-                <CodeView algo={algo} lang={lang} onLang={setLang} activeLine={activeLine} />
-                <Watch vars={step.vars} prev={prev} stepLabel={humanize(step.mark)} />
-              </section>
             </div>
 
             {panels
@@ -375,6 +383,7 @@ function Lab() {
                 }}
               />
             </section>
+            <ComplexityPanel analysis={complexity} steps={steps} />
             </div>
           </main>
         )}

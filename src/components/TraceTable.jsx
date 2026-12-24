@@ -72,7 +72,7 @@ export default function TraceTable({ steps, cur, onJump, algo, lang, reveal, onR
                   <td className="px-2 py-1.5 text-slate-300">{on ? '> ' : ''}{i + 1}</td>
                   <td className="px-2 py-1.5">{lineFor(algo, s, lang) || '-'}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 font-sans text-slate-100">{humanize(s.mark)}</td>
-                  {hasArithmetic && <td className="whitespace-nowrap px-2 py-1.5 text-sky-200">{s.arithmetic.map(formatCalculation).join(' → ')}</td>}
+                  {hasArithmetic && <td className="whitespace-nowrap px-2 py-1.5 text-sky-200">{(s.arithmetic || []).map(formatCalculation).join(' → ')}</td>}
                   {cols.map((c) => {
                     const changed = prev ? fmt(prev.vars[c]) !== fmt(s.vars[c]) : s.vars[c] !== undefined;
                     return (

@@ -4,11 +4,12 @@ Interactive 3D Algorithm & Custom Code Visualizer built with **React**, **Vite**
 
 ## Features
 - **True 3D WebGL Stage (Three.js)**: Interactive 3D array bars and 3D graph/tree nodes with orbit/zoom camera controls, glowing state highlights, and Web Audio sound effects.
-- **4 Selectable 3D Characters** (v3: realistic procedural models, each with its own unique way of modifying the data):
-  - **Spider-Man 3D** - sculpted athletic body, web-pattern suit with bump map, iconic lenses, fingered hands, boots. *Web-Zip*: bars are cocooned in silk, hoisted through the air and spun across to swap. Graphs: swings on silk node to node, leaving web rings.
+- **5 Selectable Visualization Modes** (four articulated characters and a character-free Normal mode):
+  - **Spider-Man 3D** - the original supplied actor and web-swing animations are retained.
+  - **Robot 3D** - an original autonomous scanner with metallic armor, a teal visor, articulated joints, magnetic swap paths and glowing graph markers.
   - **Cat 3D** - orange tabby with real shell-fur, slit-pupil eyes, whiskers, tapered tail. *Paw-Bat*: pounces and swats bars past each other along the floor; they tumble and wobble. Graphs: high leaps, leaves paw prints.
   - **Dog 3D** - procedural beagle with a short coat, floppy ears, panting tongue, collar, plume tail. *Nose-Plow & Fetch*: bulldozes one bar with its snout (dust puffs) while the other bounds over it. Graphs: gallops along edges, buries bones.
-  - **Exam Mode 3D (default)**: Clean glowing 3D pointer cones for lab exams and projectors.
+  - **Normal (default)**: Clean glowing 3D pointer cones for focused learning and projectors.
 - **70 Built-in College & DSA Algorithms** (C, Java, Python with line-by-line highlighting, Time/Space complexity badges, Exam/Viva concept notes, Live Variable Watch, and Dry Run Trace Table):
   - **Basics**: Bubble Sort, Swap Two Numbers (no temp), Sum of Digits & Reverse, Armstrong Number, Fast Exponentiation, Count Vowels & Consonants, Reverse Array, Palindrome Check, Max & Second Max, Prime Check, Euclidean GCD, Factorial, Fibonacci, Prefix Sum
   - **Data Structures**: Stack, Queue, Singly Linked List (3D), Binary Search Tree (3D)
@@ -21,7 +22,7 @@ Interactive 3D Algorithm & Custom Code Visualizer built with **React**, **Vite**
 
 ## Working with the student lab
 
-Exam Mode opens by default. Shared links preserve the selected character. The cat and dog are built procedurally in Three.js when selected. Neither loads a third-party model.
+Normal opens by default. Shared links preserve the selected character. The cat and dog are built procedurally in Three.js when selected. Neither loads a third-party model.
 
 - **Trees** accept up to nine distinct keys in insertion order. Each snippet assumes a tree node with a key, left child and right child. The tree is constructed before the traversal starts.
 - **Matrices** accept rectangular inputs up to 8 × 8. Try `1,2,3;4,5,6`. Choose Matrix in Custom Code and pass the matrix, row count and column count to the entry function. The highlighted coordinates are zero-based. The tracer interprets the syntax described in Subset Rules, so general-purpose compiler features are unavailable.
@@ -60,3 +61,27 @@ npm run dev
    - **Build command**: `npm run build`
    - **Build output directory**: `dist`
 3. `public/_redirects` is already included for SPA routing.
+
+## v4.0 release
+- 70 library algorithms with implementation-specific time/auxiliary-space explanations, cases and measured trace-step/call-depth indicators.
+- Custom C, Java and Python source analysis uses exact starter matches and conservative AST estimates; unknown or data-dependent cases are labeled for manual review. This is an educational interpreter for a documented language subset, not a general compiler or exact Big-O solver. Arithmetic assumes fixed-width constant-cost operations.
+- Animated, responsive program-dependent backgrounds (network geometry, dynamic bars, matrices, orbital digits, recursion waves), including reduced-motion and hidden-tab handling.
+- Number programs show labeled digit tiles, actual intermediate arithmetic and exact source registers. Normal visualization mode and a 0.5×–3× playback range. Mobile reading order is code, visualization and live variables; custom code comes before its execution view. Touch devices scroll the page by default; use Rotate 3D to enable orbit controls.
+- Custom tracing is isolated in a dedicated worker, with an 8-second watchdog, existing recursion and trace limits, and source/input size limits. Custom share links store the last executed source code and input in the URL fragment instead of the server-visible query string — only share code you intend others to see.
+- Vite 6.4.6 pinned; run `npm audit` again before each release. Use Node 20.19+ or Node 22/24 LTS.
+
+### Build and verify
+```sh
+npm ci
+npm test
+npm run build
+npm run preview
+```
+Deploy **dist/** to a static host such as Cloudflare Pages or Vercel. Build command: `npm run build`; output directory: `dist`. Never expose the development server to the public internet.
+
+### Commercial release checklist
+Before charging customers, verify device/browser compatibility (including WebGL and touch), accessibility, asset ownership and distribution rights, and any privacy/legal policies appropriate to your market. The supplied characters, including Spider-Man, remain available alongside a separately designed Robot. Pre-existing artwork and assets require ownership/rights verification. This is a front-end product with local tracing, not a hosted subscription/payment/account system. Add authentication, payment, license delivery and support separately if your sales model needs them.
+
+## Commercial release
+
+The supplied Spider-Man actor is retained at the owner’s request. Verify the applicable character, artwork, brand, asset and dependency rights before distribution or sale. Adding Robot does not establish rights to the existing characters. The automated test suite and build are release checks, not a legal clearance or independent security audit.

@@ -176,7 +176,7 @@ export function runCustomCode({ code, lang, inputKind, inputText }) {
         'Runtime Error'
       );
     }
-    const vars = mark === 'done' ? { ...recorder.steps.at(-1)?.vars, ...collectVars() } : collectVars();
+    const vars = mark === 'done' ? { ...collectVars(), ...recorder.steps.at(-1)?.vars } : collectVars();
     const uniqReads = [...new Set(stepReads)];
     const active = extra.active ?? uniqReads;
     if (graphCtx && !active.length && mark !== 'done') {

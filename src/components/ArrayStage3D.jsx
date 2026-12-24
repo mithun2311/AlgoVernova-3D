@@ -1,3 +1,4 @@
+import ArrayStage from './ArrayStage.jsx';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -11,11 +12,12 @@ import {
   createExamCone3D,
   createWebCocoon3D,
 } from '../skins/actors3d.js';
+import { createRobot3D } from '../skins/robot3d.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 // Each actor has its own way of physically MODIFYING (swapping) the bars
-const TRAVEL = { spider: 1.0, cat: 0.95, puppy: 1.05, exam: 0.65 };
+const TRAVEL = { spider: 1.0, cat: 0.95, puppy: 1.05, robot: 0.85, exam: 0.65 };
 function frameStage(camera, controls, tiles, skin) {
   const pet = tiles && (skin === 'cat' || skin === 'puppy');
   const web = tiles && skin === 'spider';
@@ -58,12 +60,20 @@ function makeLabelTexture(text, bgColor = 'transparent', textColor = '#ffffff', 
   return tex;
 }
 
-export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, resetNonce, stepDuration }) {
+export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, resetNonce, stepDuration, orbitEnabled = true }) {
   const mountRef = useRef(null);
   const stateRef = useRef({ step, skin, isLast, isSleeping });
   stateRef.current = { step, skin, isLast, isSleeping, stepDuration };
 
   const controlsRef = useRef(null);
+  const orbitRef = useRef(orbitEnabled);
+  orbitRef.current = orbitEnabled;
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    controls.enabled = orbitEnabled;
+    controls.domElement.style.touchAction = orbitEnabled ? 'none' : 'pan-y pinch-zoom';
+  }, [orbitEnabled]);
   const cameraRef = useRef(null);
   const [webglError, setWebglError] = useState(false);
 
@@ -113,6 +123,8 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     controls.maxDistance = 20;
     controls.maxPolarAngle = Math.PI / 1.9;
     controlsRef.current = controls;
+    controls.enabled = orbitRef.current;
+    controls.domElement.style.touchAction = orbitRef.current ? 'none' : 'pan-y pinch-zoom';
     frameStage(camera, controls, stateRef.current.step.tiles, stateRef.current.skin.id);
 
     createFloor(scene);
@@ -184,7 +196,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     scene.add(barsGroup);
 
     // Only construct an actor when the student selects it.
-    let cat, puppy, spider;
+    let cat, puppy, spider, robot;
     function attach(make, scale) {
       const actor = make();
       actor.root.scale.setScalar(scale);
@@ -331,6 +343,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         const isCat = sk.id === 'cat';
         const isPuppy = sk.id === 'puppy';
         const isExam = sk.id === 'exam';
+        const isRobot = sk.id === 'robot';
 
         // ---- detect a REAL swap (two slots exchanged values) and start this actor's own travel style ----
         if (st !== lastStepRef || sk.id !== lastSkin) {
@@ -395,6 +408,11 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               oz = (isA ? 0.42 : -0.56) * sn;
               ry = (isA ? 0.35 : -0.35) * sn;
               coc = 1 - Math.pow(tp, 3);
+            } else if (travel.id === 'robot') {
+              // Robot lifts the values along opposing magnetic paths.
+              oy = sn * (isA ? 0.55 : 0.85);
+              oz = (isA ? 0.42 : -0.42) * sn;
+              ry = (isA ? 0.15 : -0.15) * sn;
             } else if (travel.id === 'cat') {
               // The paw nudges the tile along the floor with a slight turn.
               oz = (isA ? 0.22 : -0.43) * sn;
@@ -455,7 +473,10 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         if (sk.id === 'cat') cat ??= attach(createCat3D, 1.7);
         if (sk.id === 'puppy') puppy ??= attach(createPuppy3D, 1.5);
         if (sk.id === 'spider') spider ??= attach(createSpiderMan3D, 1);
+        if (isRobot) robot ??= attach(createRobot3D, 0.95);
         if (spider) spider.root.visible = isSpider;
+        if (robot) robot.root.visible = isRobot;
+        webBeamMat.color.setHex(isRobot ? 0x76f9e7 : 0xf8fafc);
         if (cat) cat.root.visible = isCat;
         if (puppy) puppy.root.visible = isPuppy;
         examA.visible = isExam && !!pA;
@@ -516,6 +537,27 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
               alignBeam(webBeam2, hR, pB);
             }
           }
+        }
+
+        // Robot: stays upright, hovers and points its two scanning emitters.
+        if (isRobot) {
+          const target = pA && pB ? pA.clone().lerp(pB, .5) : (pA || midBar);
+          const hover = Math.min(3.55, Math.max(1.35, target.y + .95));
+          robot.root.position.lerp(new THREE.Vector3(target.x, hover + Math.sin(t * 3) * .07, .68), Math.min(1, dt * 10));
+          robot.body.rotation.z = 0;
+          robot.body.rotation.x = traveling ? -.10 : 0;
+          robot.headGroup.rotation.y = pB ? Math.sin(t * 2.1) * .19 : 0;
+          robot.legL.hip.rotation.x = -.12;
+          robot.legR.hip.rotation.x = -.12;
+          robot.legL.knee.rotation.x = .38;
+          robot.legR.knee.rotation.x = .38;
+          robot.leftArm.shoulder.rotation.z = pA ? -.46 : -.12;
+          robot.rightArm.shoulder.rotation.z = pB ? .46 : .12;
+          robot.leftArm.elbow.rotation.x = pA ? -.48 : -.12;
+          robot.rightArm.elbow.rotation.x = pB ? -.48 : -.12;
+          robot.root.updateMatrixWorld(true);
+          if (pA && !sleeping) alignBeam(webBeam1, robot.leftHand.getWorldPosition(new THREE.Vector3()), pA);
+          if (pB && !sleeping) alignBeam(webBeam2, robot.rightHand.getWorldPosition(new THREE.Vector3()), pB);
         }
 
         // Cat motion alternates between walking, resting, and a single-paw reach.
@@ -716,9 +758,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
 
   if (webglError) {
     return (
-      <div className="flex h-[340px] items-center justify-center rounded-lg bg-slate-950 text-sm text-slate-300">
-        WebGL 3D is unavailable in this browser environment. Array: [{step.arr.join(', ')}]
-      </div>
+      <div className="relative py-11"><p className="px-4 text-xs text-slate-300">2D fallback · WebGL unavailable</p><ArrayStage step={step} skin={skin} stepKey={JSON.stringify(step.arr)}/></div>
     );
   }
 

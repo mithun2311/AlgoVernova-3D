@@ -14,7 +14,7 @@ import classic from '../src/algos/phase4c.js';
 const run = (a, text = a.def) => a.run(getInputKind(a.kind).parse(text));
 const result = (a, text) => run(a,text).at(-1).vars;
 
-test('Exam Mode is the fallback for fresh and invalid links', () => {
+test('Normal is the fallback for fresh and invalid links', () => {
   assert.equal(getSkin().id,'exam');
   assert.equal(getSkin('unknown').id,'exam');
   assert.equal(getSkin('cat').id,'cat');
