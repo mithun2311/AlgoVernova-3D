@@ -5,17 +5,9 @@ import GraphStage from './GraphStage.jsx';
 import { createResultBlock3D, recordedResult } from './resultBlock3D.js';
 import { contactGlow, createFloor, disposeSceneObjects, observeViewport } from './studio.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import {
-  createWebShift3D,
-  stopActorVisual,
-  createCat3D,
-  createPuppy3D,
-  createExamCone3D,
-  createPawBadge3D,
-  createBoneBadge3D,
-  createWebRing3D,
-} from '../skins/actors3d.js';
-import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip, stopRobotVisual } from '../skins/robot3d.js';
+import { createExamCone3D,createPawBadge3D,createBoneBadge3D,createWebRing3D } from '../skins/actors3d.js';
+import { createRobotMarker3D } from '../skins/robot3d.js';
+import { actorSlot, actorAnchor, placeActor, updateFinalActor } from '../skins/finalActors.js';
 import { createMagnoGripField, updateMagnoGripField } from '../skins/actorEffects.js';
 
 function frameGraph(camera, controls) {
@@ -91,7 +83,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     const width = container.clientWidth || 640;
     const height = container.clientHeight || 340;
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width<700?1.35:2));
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -139,18 +131,11 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     scene.add(graphGroup);
     const resultBlock=createResultBlock3D();resultBlock.root.position.set(0,-.70,3.30);scene.add(resultBlock.root);
 
-    // Only construct an actor when the student selects it.
-    let cat, puppy, spider, robot;
-    function attach(make, scale) {
-      const actor = make();
-      actor.root.scale.setScalar(scale);
-      scene.add(actor.root);
-      return actor;
-    }
+    const actors=actorSlot(scene,.78);
     const examA = createExamCone3D(0xffaa26);
     scene.add(examA);
 
-    const webBeamMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.9 });
+    const webBeamMat = new THREE.MeshBasicMaterial({ color: 0x67f5ff, transparent: true, opacity: 0.85, toneMapped:false });
     const webBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 8), webBeamMat);
     scene.add(webBeam);
     const scanField=createMagnoGripField();scene.add(scanField.root);
@@ -379,85 +364,21 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
           });
         }
 
-        if (sk.id === 'cat') cat ??= attach(createCat3D, 1.25);
-        if (sk.id === 'puppy') puppy ??= attach(createPuppy3D, 1.1);
-        if (sk.id === 'spider') spider ??= attach(createWebShift3D, 0.85);
-        if (sk.id === 'robot') robot ??= attach(createRobot3D, 1.00);
-        if (spider) spider.root.visible = sk.id === 'spider';
-        if (robot) robot.root.visible = sk.id === 'robot' && !!actPos;
-        if (cat) cat.root.visible = sk.id === 'cat' && !!actPos;
-        if (puppy) puppy.root.visible = sk.id === 'puppy' && !!actPos;
-        examA.visible = sk.id === 'exam' && !!actPos;
-        webBeam.visible = false;
-        scanField.root.visible=false;
-
-        if (sk.id === 'spider') {
-          // Web-Swing: swings in a pendulum arc from node to node on a silk line, trailing web rings
-          spider.rope.visible = true;
-          spider.body.rotation.z = Math.PI;
-          const base = hopPos
-            ? new THREE.Vector3(hopPos.x, hopPos.y + 2.6 + (moving ? Math.sin(Math.PI * hp) * 0.7 : 0), hopPos.z)
-            : new THREE.Vector3(0, 2.8, 0);
-          spider.root.position.lerp(base, dt * 10);
-          spider.body.rotation.x = moving ? Math.sin(Math.PI * hp) * 0.55 * (hop.to.x >= hop.from.x ? 1 : -1) : 0;
-          spider.legL.hip.rotation.x = -0.45;
-          spider.legL.knee.rotation.x = 0.95;
-          spider.legR.hip.rotation.x = -0.25;
-          spider.legR.knee.rotation.x = 0.65;
-          spider.rightArm.shoulder.rotation.z = 0.55;
-          spider.rightArm.elbow.rotation.x = -0.4;
-          if (actPos) {
-            spider.root.updateMatrixWorld(true);
-            const hR = new THREE.Vector3();
-            spider.rightHand.getWorldPosition(hR);
-            const dirv = new THREE.Vector3().subVectors(actPos, hR);
-            const len = dirv.length();
-            if (len > 0.05) {
-              webBeam.visible = true;
-              webBeam.position.copy(hR).addScaledVector(dirv, 0.5);
-              webBeam.scale.set(1, len, 1);
-              webBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirv.normalize());
-            }
+        const actor=actors.select(sk.id);
+        examA.visible=sk.id==='exam'&&!!actPos;
+        webBeam.visible=false;scanField.root.visible=false;
+        if(actor)actor.root.visible=!!actPos;
+        if(actor&&actPos){
+          const p=hopPos||actPos;
+          const destination=new THREE.Vector3(p.x,-.71,p.z+.77);
+          const face=moving&&heading!==null?heading:Math.atan2(actPos.x-destination.x,actPos.z-destination.z);
+          placeActor(actor,destination,face,dt);
+          updateFinalActor(actor,{dt,time:t,mode:moving?'walk':sk.id==='spider'?'grip':'idle',grip:!moving?.7:0,target:actPos});
+          if(sk.id==='robot'&&!moving)updateMagnoGripField(scanField,{x:actPos.x,y:actPos.y-.36,z:actPos.z,height:.72,width:.67,grip:.45+.25*Math.sin(t*5),lift:0,time:t});
+          if(sk.id==='spider'&&actor.ready){
+            const h=actorAnchor(actor,actor.config.hands[1]),dirv=actPos.clone().sub(h),len=dirv.length();
+            if(len>.05){webBeam.visible=true;webBeam.position.copy(h).addScaledVector(dirv,.5);webBeam.scale.set(1,len,1);webBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dirv.normalize());}
           }
-        } else if (sk.id === 'robot' && actPos) {
-          const p = hopPos || actPos;
-          walkRobot(robot, new THREE.Vector3(p.x + .72, -.71, p.z + .64), {
-            dt, time: t, active: true, working: false,
-          });
-          // Visiting a node is a scan, never a fictitious change of graph data.
-          if(!moving){
-            const pulse=.45+.25*Math.sin(t*5);
-            poseMagnoGrip(robot,{grip:pulse,lift:0,slide:.5,hasSecond:false,working:false,heading:-1.4});
-            updateMagnoGripField(scanField,{x:actPos.x,y:actPos.y-.36,z:actPos.z,height:.72,width:.67,grip:pulse,lift:0,time:t});
-          }
-        } else if (sk.id === 'cat' && actPos) {
-          const arc = moving ? Math.sin(Math.PI * hp) * .75 : 0;
-          const p = hopPos || actPos;
-          cat.root.position.lerp(new THREE.Vector3(p.x, p.y + 0.52 + arc, p.z), dt * 14);
-          if (heading !== null) cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, heading, dt * 10);
-          cat.body.rotation.x = moving ? .30*Math.cos(Math.PI*hp) : .035;
-          const reach = moving ? -0.66 * Math.sin(Math.PI * hp) : 0;
-          cat.frontLegL.rotation.x = reach;
-          cat.frontLegR.rotation.x = reach * 0.82;
-          cat.backLegL.rotation.x = -reach * 0.6;
-          cat.backLegR.rotation.x = -reach * 0.5;
-          cat.headGroup.rotation.x = moving ? -0.15 : 0.35 + Math.sin(t * 6) * 0.05;
-          cat.tail.rotation.z = Math.sin(t * 6) * 0.35;
-        } else if (sk.id === 'puppy' && actPos) {
-          const arc = moving ? Math.abs(Math.sin(hp * Math.PI * 5)) * 0.085 : 0;
-          const p = hopPos || actPos;
-          puppy.root.position.lerp(new THREE.Vector3(p.x, p.y + 0.52 + arc, p.z), dt * 14);
-          if (heading !== null) puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, heading, dt * 10);
-          const gait = moving ? Math.sin(hp*Math.PI*6)*.58 : 0;
-          puppy.frontLegL.rotation.x = gait;
-          puppy.frontLegR.rotation.x = -gait;
-          puppy.backLegR.rotation.x = gait * 0.85;
-          puppy.backLegL.rotation.x = -gait * 0.85;
-          puppy.body.rotation.x = moving ? 0.06 : 0;
-          puppy.headGroup.rotation.x = moving ? 0.0 : 0.5 + Math.sin(t * 9) * 0.12;
-          puppy.tail.rotation.z = Math.sin(t*(moving?10:5))*.34;
-          if(puppy.ears)puppy.ears.forEach((ear,i)=>{ear.rotation.x=moving?Math.sin(hp*Math.PI*6+i)*.19:.04;});
-          if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.15;
         } else if (sk.id === 'exam' && actPos) {
           examA.position.copy(actPos);
           examA.position.y += 1.17 + Math.sin(t * 4) * 0.06;
@@ -475,8 +396,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     return () => {
       cancelAnimationFrame(animId);
       observer.disconnect();
-      stopRobotVisual(robot);
-      [cat,puppy,spider].forEach(stopActorVisual);
+      actors.dispose();
       disposeSceneObjects(scene);
       dir.shadow.dispose();
       environment.dispose();

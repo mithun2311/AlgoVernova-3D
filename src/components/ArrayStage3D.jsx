@@ -6,19 +6,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createFloor, disposeSceneObjects, observeViewport } from './studio.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import {
-  createWebShift3D,
-  stopActorVisual,
-  createCat3D,
-  createPuppy3D,
-  createExamCone3D,
-  createWebCocoon3D,
-} from '../skins/actors3d.js';
-import { createRobot3D, createRobotMarker3D, walkRobot, poseMagnoGrip, carryMagnoGrip, stopRobotVisual } from '../skins/robot3d.js';
+import { createExamCone3D, createWebCocoon3D } from '../skins/actors3d.js';
+import { createRobotMarker3D } from '../skins/robot3d.js';
+import { actorSlot, actorAnchor, placeActor, updateFinalActor } from '../skins/finalActors.js';
 import { createMagnoGripField, updateMagnoGripField, createActorImpact, updateActorImpact } from '../skins/actorEffects.js';
 import { MOTION_DURATION, clamp01, consecutiveStep, planBlockMotion, motionPhase, blockPose } from '../engine/actorMotion.js';
 function frameStage(camera, controls, tiles, skin) {
-  const web = tiles && skin === 'spider';
+  const web = false;
   const shortTiles = tiles && !web;
   camera.position.set(skin === "exam" && !tiles ? 1.6 : 0, shortTiles ? 3.2 : 4.6, shortTiles ? 9.6 : 11.2);
   controls.target.set(0, shortTiles ? .82 : web ? 2.25 : 1.9, 0);
@@ -96,7 +90,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     const width = container.clientWidth || 640;
     const height = container.clientHeight || 340;
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width<700?1.35:2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
     renderer.shadowMap.enabled = true;
@@ -168,40 +162,10 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     strip.position.set(0, -0.085, 1.853);
     scene.add(strip);
 
-    // Subtle background spiderweb rings
-    const webBgGroup = new THREE.Group();
-    webBgGroup.position.set(0, 3.2, -3.5);
-    const webLineMat = new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.25 });
-    for (let r = 1.5; r <= 5.5; r += 1.3) {
-      const pts = [];
-      for (let i = 0; i <= 24; i++) {
-        const a = (i / 24) * Math.PI * 2;
-        pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0));
-      }
-      webBgGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), webLineMat));
-    }
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      webBgGroup.add(
-        new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(Math.cos(a) * 6, Math.sin(a) * 6, 0)]),
-          webLineMat
-        )
-      );
-    }
-    scene.add(webBgGroup);
-
     const barsGroup = new THREE.Group();
     scene.add(barsGroup);
 
-    // Only construct an actor when the student selects it.
-    let cat, puppy, spider, robot;
-    function attach(make, scale) {
-      const actor = make();
-      actor.root.scale.setScalar(scale);
-      scene.add(actor.root);
-      return actor;
-    }
+    const actors=actorSlot(scene);
     const examA = createExamCone3D(0x38bdf8);
     const examB = createExamCone3D(0xa3e635);
     scene.add(examA, examB);
@@ -213,7 +177,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
     let prevArr = null;
     let travel = null; // { a, b, start, dur, mode }
 
-    const webBeamMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.92 });
+    const webBeamMat = new THREE.MeshBasicMaterial({ color: 0x67f5ff, transparent: true, opacity: 0.85, toneMapped:false });
     const webBeam1 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 8), webBeamMat);
     const webBeam2 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1, 8), webBeamMat);
     scene.add(webBeam1, webBeam2);
@@ -317,12 +281,6 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       beam.position.copy(p1).addScaledVector(dir, 0.5);
       beam.scale.set(1, len, 1);
       beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-    }
-
-    function followContact(actor, anchor, tile, direction, depth, weight) {
-      const tip = anchor.getWorldPosition(new THREE.Vector3());
-      actor.root.position.x += (tile.x - direction*(currentBarW/2+.015)-tip.x)*Math.min(1,weight);
-      actor.root.position.z += (tile.z+depth-tip.z)*Math.min(1,weight);
     }
 
     let animId = 0;
@@ -439,283 +397,46 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
         const midBar = barTops[Math.floor(n / 2)] || new THREE.Vector3(0, 1.5, -0.2);
         const allDone = done && !traveling && (sortedSet.size >= n || focus.length === 0);
 
-        webBgGroup.visible = isSpider;
-        if (sk.id === 'cat') cat ??= attach(createCat3D, 1.7);
-        if (sk.id === 'puppy') puppy ??= attach(createPuppy3D, 1.5);
-        if (sk.id === 'spider') spider ??= attach(createWebShift3D, 1);
-        if (isRobot) robot ??= attach(createRobot3D, 1.02);
-        if (spider) spider.root.visible = isSpider;
-        if (robot) robot.root.visible = isRobot;
-        if (cat) cat.root.visible = isCat;
-        if (puppy) puppy.root.visible = isPuppy;
-        examA.visible = isExam && !!pA;
-        examB.visible = isExam && !!pB;
-        webBeam1.visible = false;
-        webBeam2.visible = false;
-
-        // =========== SPIDER-MAN: living breathing superhero, swings & web-zips bars ===========
-        if (isSpider) {
-          const breath = 1 + Math.sin(t * 2.4) * 0.022;
-          spider.body.scale.set(1, breath, 1);
-          if (allDone) {
-            spider.rope.visible = false;
-            spider.body.rotation.z = THREE.MathUtils.lerp(spider.body.rotation.z, 0, dt * 8);
-            spider.body.rotation.x = THREE.MathUtils.lerp(spider.body.rotation.x, 0.12 + Math.sin(t * 2.4) * 0.03, dt * 8);
-            spider.root.position.lerp(new THREE.Vector3(midBar.x, midBar.y + 0.95 + Math.sin(t * 2.4) * 0.03, -0.2), dt * 8);
-            spider.leftArm.shoulder.rotation.z = -2.35 + Math.sin(t * 2.8) * 0.12;
-            spider.rightArm.shoulder.rotation.z = 2.35 - Math.sin(t * 2.8) * 0.12;
-            spider.leftArm.elbow.rotation.x = -0.35 + Math.sin(t * 2.2) * 0.08;
-            spider.rightArm.elbow.rotation.x = -0.35 + Math.cos(t * 2.2) * 0.08;
-            spider.legL.hip.rotation.x = -0.35;
-            spider.legR.hip.rotation.x = -0.35;
-            spider.legL.knee.rotation.x = 0.65;
-            spider.legR.knee.rotation.x = 0.65;
-            spider.headGroup.rotation.y = Math.sin(t * 1.3) * 0.28;
-          } else {
-            spider.rope.visible = true;
-            spider.body.rotation.z = THREE.MathUtils.lerp(spider.body.rotation.z, Math.PI, dt * 10);
-            spider.body.rotation.x = Math.sin(t * 1.9) * 0.08;
-            const swayX = Math.sin(t * 2.1) * 0.14;
-            const hangY = (traveling ? 4.7 : 4.2) + Math.sin(t * 2.6) * 0.09;
-            const targetSpider = new THREE.Vector3(
-              pA && pB ? (pA.x + pB.x) * 0.5 : pA ? pA.x * 0.5 : swayX,
-              hangY,
-              0.1
-            );
-            spider.root.position.lerp(targetSpider, dt * 8);
-            spider.legL.hip.rotation.x = -0.45 + Math.sin(t * 2.2) * 0.08;
-            spider.legL.knee.rotation.x = 0.95 + Math.sin(t * 2.2) * 0.1;
-            spider.legR.hip.rotation.x = -0.25 - Math.sin(t * 2.2) * 0.08;
-            spider.legR.knee.rotation.x = 0.65 - Math.sin(t * 2.2) * 0.1;
-            const pull = traveling ? Math.sin(t * 14) * 0.16 : Math.sin(t * 3.0) * 0.05;
-            spider.leftArm.shoulder.rotation.z = (pA ? -0.55 : -0.25) + pull;
-            spider.rightArm.shoulder.rotation.z = (pB ? 0.55 : 0.25) - pull;
-            spider.leftArm.elbow.rotation.x = (pA ? -0.42 : -0.2) + Math.sin(t * 4) * 0.06;
-            spider.rightArm.elbow.rotation.x = (pB ? -0.42 : -0.2) + Math.cos(t * 4) * 0.06;
-            spider.headGroup.rotation.y = pA ? THREE.MathUtils.clamp((pA.x - spider.root.position.x) * 0.18, -0.45, 0.45) : Math.sin(t * 1.4) * 0.28;
-
-            spider.root.updateMatrixWorld(true);
-            if (pA) {
-              const hL = new THREE.Vector3();
-              spider.leftHand.getWorldPosition(hL);
-              alignBeam(webBeam1, hL, pA);
-            }
-            if (pB) {
-              const hR = new THREE.Vector3();
-              spider.rightHand.getWorldPosition(hR);
-              alignBeam(webBeam2, hR, pB);
-            }
-          }
-        }
-
-        // MagnoGrip: open the mechanical clamps, lock the local fields,
-        // lift, move along separate lanes, lower, then release. No webs.
-        robotMarkers.forEach(marker=>{marker.visible=false;});
-        fields.forEach(field=>{field.root.visible=false;});
+        const actor=actors.select(sk.id);
+        examA.visible=isExam&&!!pA;examB.visible=isExam&&!!pB;
+        webBeam1.visible=false;webBeam2.visible=false;
+        robotMarkers.forEach(m=>m.visible=false);
+        fields.forEach(f=>f.root.visible=false);
         pawSpark.root.visible=false;dogDust.root.visible=false;
-        if(isRobot){
-          const target=pA||midBar;
-          const targetX=traveling&&pB?(pA.x+pB.x)*.5:target.x;
-          const direction=targetX>0?-1:1;
-          const x=targetX+direction*Math.max(.43,currentBarW*.62);
-          walkRobot(robot,new THREE.Vector3(x,.025,1.12),{
-            dt,time:t,active:!!pA&&!sleeping,working:traveling,
-          });
-          if(traveling){
-            const held=barEntries[travel.a];
-            if(held)carryMagnoGrip(robot,held.holder.position,{...motion,width:currentBarW,height:held.currentH,dt,time:t});
-            else poseMagnoGrip(robot,{...motion,progress:tp,hasSecond:false,heading:Math.PI});
-
-            focus.slice(0,2).forEach((index,k)=>{
-              const entry=barEntries[index];
-              if(!entry?.holder.visible)return;
-              updateMagnoGripField(fields[k],{
-                x:entry.holder.position.x,y:entry.holder.position.y,z:entry.holder.position.z,
-                height:entry.currentH,width:currentBarW,grip:motion.grip*(k===0?.45:1),lift:motion.lift,time:t,
-              });
+        if(actor){
+          const entry=traveling?barEntries[travel.a]:null;
+          const focusEntry=entry||(focus.length?barEntries[focus[0]]:null);
+          const point=focusEntry?.holder.position||new THREE.Vector3(midBar.x,0,-.2);
+          const direction=traveling?(Math.sign(entry.targetX-barEntries[travel.moves[travel.a]].targetX)||1):1;
+          const w=Math.max(.23,currentBarW);
+          const push=isCat||isPuppy;
+          // Actors stand on the stage, with intentional forward clearance
+          // from the bars. Stop at a safe distance before a manipulation.
+          const distance=isRobot?.52:isSpider?.84:isCat?.70:.58;
+          const target=new THREE.Vector3(point.x,point.y+Math.min(Math.max(.15,(focusEntry?.currentH||.8)-.08),isRobot?1.34:isPuppy?.85:.38),point.z+w*.5+.035);
+          const pos=new THREE.Vector3(point.x,.025,point.z+w*.5+distance);
+          if(push&&traveling){pos.x-=direction*(isCat?.38:.28);pos.z+=.08;}
+          if(!pA){pos.x=midBar.x-1.45;pos.z=.92;}
+          if(sleeping){pos.x=-2.25;pos.z=1.02;}
+          const heading=pA?Math.atan2(target.x-pos.x,target.z-pos.z):0;
+          placeActor(actor,pos,heading,dt);
+          const mode=traveling?(push?'push':'grip'):'idle';
+          const right=new THREE.Vector3(1,0,0).applyQuaternion(actor.root.quaternion);
+          const targets=isRobot?[target.clone().addScaledVector(right,Math.min(w*.34,.27)),target.clone().addScaledVector(right,-Math.min(w*.34,.27))]:null;
+          updateFinalActor(actor,{dt,time:t,mode,grip:traveling?grip:0,target,targets,direction,secondary:pB});
+          if(isRobot){
+            if(traveling)focus.slice(0,2).forEach((idx,k)=>{
+              const e=barEntries[idx];if(!e?.holder.visible)return;
+              updateMagnoGripField(fields[k],{x:e.holder.position.x,y:e.holder.position.y,z:e.holder.position.z,height:e.currentH,width:w,grip:motion.grip,lift:motion.lift,time:t});
             });
-          } else {
-            [pA,pB].forEach((point,index)=>{
-              if(!point||sleeping)return;
-              const marker=robotMarkers[index];marker.visible=true;
-              marker.position.copy(point);marker.position.y-=.04;
-              marker.scale.setScalar(Math.max(.35,currentBarW*1.45)*(1+Math.sin(t*4)*.08));
-              marker.rotation.y=t;
-            });
+            else [pA,pB].forEach((pt,k)=>{if(!pt||sleeping)return;robotMarkers[k].visible=true;robotMarkers[k].position.copy(pt);robotMarkers[k].scale.setScalar(Math.max(.34,w*1.25));});
           }
-        }
-
-        // Cat motion alternates between walking, resting, and a single-paw reach.
-        if (isCat) {
-          let contact = null;
-          const breath = 1 + Math.sin(t * 2.2) * 0.012;
-          cat.body.scale.set(1, breath, 1);
-          if (sleeping) {
-            cat.root.position.lerp(new THREE.Vector3(-2.6, -0.18 + Math.sin(t * 2.0) * 0.015, 0.95), dt * 8);
-            cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, 0.35, dt * 8);
-            cat.body.rotation.x = THREE.MathUtils.lerp(cat.body.rotation.x, 0.14, dt * 8);
-            cat.headGroup.rotation.x = 0.48 + Math.sin(t * 2.0) * 0.04;
-            cat.headGroup.rotation.y = 0.15;
-            cat.headGroup.rotation.z = 0.08;
-            cat.frontLegL.rotation.x = -1.25;
-            cat.frontLegR.rotation.x = -1.25;
-            cat.backLegL.rotation.x = 0.85;
-            cat.backLegR.rotation.x = 0.85;
-            cat.tail.rotation.z = 0.55 + Math.sin(t * 1.4) * 0.06;
-            if (cat.ears) cat.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 1.7 + k * 2) > 0.9 ? 0.18 : 0.0));
-          } else if (pA) {
-            const isSwapping = swapArr.length > 0;
-            const activeX = traveling ? barTops[travel.a].x : pA.x;
-            const activeZ = traveling ? barTops[travel.a].z : pA.z;
-            const faceDir = traveling ? (Math.sign(barEntries[travel.a].targetX - barEntries[travel.moves[travel.a]].targetX) || (activeX<=0?1:-1)) :
-              pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
-            const pushOffset = currentBarW * 0.5 + 0.52;
-            const tgtX = activeX - faceDir * pushOffset;
-            const tgtZ = isSwapping || traveling ? activeZ + 0.18 : 0.78;
-
-            const dist = Math.hypot(tgtX - cat.root.position.x, tgtZ - cat.root.position.z);
-            const isWalking = dist > 0.12;
-            const walkBob = isWalking ? Math.abs(Math.sin(t * 14)) * 0.06 : 0;
-
-            cat.root.position.lerp(new THREE.Vector3(tgtX, traveling ? .34*motion.impact : walkBob, tgtZ), Math.min(1,dt*(traveling?18:12)));
-            cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, faceDir * (traveling ? 1.34 : 0.95), dt * 12);
-
-            if (isWalking && !traveling) {
-              const g = Math.sin(t * 14) * 0.55;
-              cat.body.rotation.x = 0.08;
-              cat.frontLegL.rotation.x = g;
-              cat.backLegR.rotation.x = g * 0.85;
-              cat.frontLegR.rotation.x = -g;
-              cat.backLegL.rotation.x = -g * 0.85;
-            } else if (traveling) {
-              cat.body.rotation.x = tp<.20 ? .18*grip : -.18*motion.impact+.055;
-              const reach = -.20 - grip*1.05 - motion.impact*.27;
-              cat.frontLegL.rotation.x = faceDir > 0 ? reach : -0.12;
-              cat.frontLegR.rotation.x = faceDir < 0 ? reach : -0.12;
-              cat.backLegL.rotation.x = Math.sin(slide * Math.PI * 3) * 0.24;
-              cat.backLegR.rotation.x = -cat.backLegL.rotation.x;
-              contact = { direction: faceDir };
-            } else {
-              cat.body.rotation.x = 0.08;
-              cat.frontLegL.rotation.x = -0.05 + Math.sin(t * 5) * 0.06;
-              cat.frontLegR.rotation.x = -0.05 - Math.sin(t * 5) * 0.06;
-              cat.backLegL.rotation.x = 0;
-              cat.backLegR.rotation.x = 0;
-            }
-
-            cat.tail.rotation.z = traveling ? -.35*faceDir*motion.impact + Math.sin(t*8)*.16 : Math.sin(t * 5) * 0.28;
-            cat.headGroup.rotation.x = 0.05 + Math.sin(t * 2.2) * 0.03;
-            cat.headGroup.rotation.y = -faceDir * 0.25 + Math.sin(t * 2.5) * 0.1;
-            cat.headGroup.rotation.z = Math.sin(t * 1.4) * 0.07;
-            if (cat.ears) cat.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 4.5 + k * 1.7) * 0.09));
-          } else {
-            cat.root.position.lerp(new THREE.Vector3(midBar.x - 1.8, 0, 0.8), dt * 8);
-            cat.root.rotation.y = THREE.MathUtils.lerp(cat.root.rotation.y, 0, dt * 8);
-            cat.body.rotation.x = THREE.MathUtils.lerp(cat.body.rotation.x, 0, dt * 8);
-            cat.frontLegL.rotation.x = Math.sin(t * 2) * 0.05;
-            cat.frontLegR.rotation.x = -Math.sin(t * 2) * 0.05;
-            cat.backLegL.rotation.x = 0;
-            cat.backLegR.rotation.x = 0;
-            cat.tail.rotation.z = Math.sin(t * 4) * 0.32;
-            cat.headGroup.rotation.y = Math.sin(t * 1.2) * 0.32;
-            cat.headGroup.rotation.z = Math.sin(t * 0.9) * 0.1;
-            if (cat.ears) cat.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 3 + k) * 0.07));
+          if(isSpider&&pA&&!sleeping&&actor.ready){
+            const h=actorAnchor(actor,actor.config.hands[1]);
+            alignBeam(webBeam1,h,pA);
+            if(pB)alignBeam(webBeam2,actorAnchor(actor,actor.config.hands[0]),pB);
           }
-          if (contact) {
-            const paw = contact.direction > 0 ? cat.frontLegL : cat.frontLegR;
-            followContact(cat, paw.userData.contact, barTops[travel.a], contact.direction, currentBarW*.17, Math.min(1,grip*1.35));
-            const entry=barEntries[travel.a];
-            updateActorImpact(pawSpark,{x:entry.holder.position.x,y:.12,z:entry.holder.position.z,energy:motion.impact,time:t,kind:'cat'});
-          }
-        }
-
-        // The dog keeps its forelegs low while it pushes with its nose.
-        if (isPuppy) {
-          let contact = null;
-          const breath = 1 + Math.sin(t * 2.1) * 0.013;
-          puppy.body.scale.set(1, breath, 1);
-          if (sleeping) {
-            puppy.headGroup.position.y = 0.91;
-            puppy.root.position.lerp(new THREE.Vector3(-2.6, -0.2 + Math.sin(t * 1.9) * 0.015, 0.95), dt * 8);
-            puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, -0.45, dt * 8);
-            puppy.body.rotation.x = THREE.MathUtils.lerp(puppy.body.rotation.x, 0.14, dt * 8);
-            puppy.headGroup.rotation.x = 0.45 + Math.sin(t * 1.9) * 0.04;
-            puppy.headGroup.rotation.y = -0.15;
-            puppy.headGroup.rotation.z = -0.06;
-            puppy.frontLegL.rotation.x = -1.2;
-            puppy.frontLegR.rotation.x = -1.2;
-            puppy.backLegL.rotation.x = 0.85;
-            puppy.backLegR.rotation.x = 0.85;
-            puppy.tail.rotation.z = 0.25 + Math.sin(t * 1.4) * 0.06;
-            if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = 0.05));
-          } else if (pA) {
-            const isSwapping = swapArr.length > 0;
-            const activeX = traveling ? barTops[travel.a].x : pA.x;
-            const activeZ = traveling ? barTops[travel.a].z : pA.z;
-            const faceDir = traveling ? (Math.sign(barEntries[travel.a].targetX - barEntries[travel.moves[travel.a]].targetX) || (activeX<=0?1:-1)) :
-              pB ? (pB.x >= activeX ? 1 : -1) : (activeX <= 0 ? 1 : -1);
-            const pushOffset = currentBarW * 0.5 + 0.68;
-            const tgtX = activeX - faceDir * pushOffset;
-            const tgtZ = isSwapping || traveling ? activeZ + 0.18 : 0.82;
-
-            const dist = Math.hypot(tgtX - puppy.root.position.x, tgtZ - puppy.root.position.z);
-            const isWalking = dist > 0.12;
-            const walkBob = isWalking ? Math.abs(Math.sin(t * 15)) * 0.07 : 0;
-
-            puppy.root.position.lerp(new THREE.Vector3(tgtX, walkBob, tgtZ), dt * 12);
-            puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, faceDir * (traveling ? 1.42 : 1.02), dt * 12);
-
-            if (isWalking && !traveling) {
-              const g = Math.sin(t * 15) * 0.6;
-              puppy.body.rotation.x = 0.05;
-              puppy.frontLegL.rotation.x = g;
-              puppy.backLegR.rotation.x = g * 0.9;
-              puppy.frontLegR.rotation.x = -g;
-              puppy.backLegL.rotation.x = -g * 0.9;
-            } else if (traveling) {
-              contact = { grip, direction: faceDir };
-              puppy.body.rotation.x = .05 + grip*.18;
-              const gait = Math.sin(slide * Math.PI * 4) * 0.28;
-              puppy.frontLegL.rotation.x = gait;
-              puppy.frontLegR.rotation.x = -gait;
-              puppy.backLegR.rotation.x = gait * 0.8;
-              puppy.backLegL.rotation.x = -gait * 0.8;
-            } else {
-              puppy.body.rotation.x = 0.05;
-              puppy.frontLegL.rotation.x = -.04 + Math.sin(t * 5) * .05;
-              puppy.frontLegR.rotation.x = -.04 - Math.sin(t * 5) * .05;
-              puppy.backLegL.rotation.x = 0;
-              puppy.backLegR.rotation.x = 0;
-            }
-
-            puppy.headGroup.position.y = THREE.MathUtils.lerp(puppy.headGroup.position.y, traveling ? 0.91 - grip * 0.25 : 0.91, Math.min(1, dt * 14));
-            puppy.headGroup.rotation.x = traveling ? 0.12 + grip * 0.38 : 0.04 + Math.sin(t * 2.5) * 0.03;
-            puppy.headGroup.rotation.y = -faceDir * 0.22 + Math.sin(t * 2.2) * 0.1;
-            puppy.headGroup.rotation.z = Math.sin(t * 1.5) * 0.06;
-            puppy.tail.rotation.z = Math.sin(t * (traveling ? 7 : 3)) * 0.24;
-            if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 14) * 0.18;
-            if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * (isWalking ? 15 : 6) + k) * (isWalking ? 0.16 : 0.08)));
-          } else {
-            puppy.headGroup.position.y = 0.91;
-            puppy.root.position.lerp(new THREE.Vector3(midBar.x - 1.8, 0, 0.8), dt * 8);
-            puppy.root.rotation.y = THREE.MathUtils.lerp(puppy.root.rotation.y, -Math.PI * 0.35, dt * 8);
-            puppy.body.rotation.x = THREE.MathUtils.lerp(puppy.body.rotation.x, 0, dt * 8);
-            puppy.headGroup.rotation.x = 0.06 + Math.sin(t * 2.1) * 0.03;
-            puppy.headGroup.rotation.y = Math.sin(t * 1.2) * 0.22;
-            puppy.headGroup.rotation.z = Math.sin(t * 0.9) * 0.08;
-            puppy.frontLegL.rotation.x = 0;
-            puppy.frontLegR.rotation.x = 0;
-            puppy.backLegL.rotation.x = 0;
-            puppy.backLegR.rotation.x = 0;
-            puppy.tail.rotation.z = Math.sin(t * 9) * 0.42;
-            if (puppy.tongue) puppy.tongue.rotation.x = 0.35 + Math.sin(t * 13) * 0.2;
-            if (puppy.ears) puppy.ears.forEach((e, k) => (e.rotation.x = Math.sin(t * 5 + k) * 0.06));
-          }
-          if(contact){
-            followContact(puppy,puppy.nose,barTops[travel.a],contact.direction,currentBarW*.12,Math.min(1,grip*1.35));
-            const entry=barEntries[travel.a];
-            updateActorImpact(dogDust,{x:entry.holder.position.x-contact.direction*currentBarW*.40,y:.025,z:entry.holder.position.z,energy:motion.impact,time:t,kind:'puppy'});
-          }
+          if(entry&&push)updateActorImpact(isCat?pawSpark:dogDust,{x:point.x,y:.12,z:point.z,energy:motion.impact,time:t,kind:isCat?'cat':'puppy'});
         }
 
         if (isExam && pA) {
@@ -739,8 +460,7 @@ export default function ArrayStage3D({ step, skin, isLast, isSleeping = false, r
       cancelAnimationFrame(animId);
       observer.disconnect();
       keyLight.shadow.dispose();
-      stopRobotVisual(robot);
-      [cat,puppy,spider].forEach(stopActorVisual);
+      actors.dispose();
       disposeSceneObjects(scene);
       environment.dispose();
       pmrem.dispose();
