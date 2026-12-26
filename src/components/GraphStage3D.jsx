@@ -131,7 +131,7 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
     scene.add(graphGroup);
     const resultBlock=createResultBlock3D();resultBlock.root.position.set(0,-.70,3.30);scene.add(resultBlock.root);
 
-    const actors=actorSlot(scene,.78);
+    const actors=actorSlot(scene,1.15);
     const examA = createExamCone3D(0xffaa26);
     scene.add(examA);
 
@@ -367,10 +367,10 @@ export default function GraphStage3D({ step, skin, resetNonce, stepDuration, ste
         const actor=actors.select(sk.id);
         examA.visible=sk.id==='exam'&&!!actPos;
         webBeam.visible=false;scanField.root.visible=false;
-        if(actor)actor.root.visible=!!actPos;
+        if(actor){actor.root.visible=!!actPos;actor.root.scale.setScalar(sk.id==="cat"?1.64:sk.id==="puppy"?1.79:1.15);}
         if(actor&&actPos){
           const p=hopPos||actPos;
-          const destination=new THREE.Vector3(p.x,-.71,p.z+.77);
+           const destination=new THREE.Vector3(p.x+1.05,-.71,p.z+.55);
           const face=moving&&heading!==null?heading:Math.atan2(actPos.x-destination.x,actPos.z-destination.z);
           placeActor(actor,destination,face,dt);
           updateFinalActor(actor,{dt,time:t,mode:moving?'walk':sk.id==='spider'?'grip':'idle',grip:!moving?.7:0,target:actPos});

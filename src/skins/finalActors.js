@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const ACTOR_MODELS=Object.freeze({
   robot:{file:'magnogrip.glb',height:2.2,yaw:0,minY:0,maxY:2.009,hips:'Hips',head:'Head',hands:['Hand_L','Hand_R'],arms:[['UpperArm_L','Forearm_L'],['UpperArm_R','Forearm_R']],legs:[['Thigh_L','Shin_L'],['Thigh_R','Shin_R']]},
-  spider:{file:'nexaris.glb',height:1.95,yaw:0,minY:0,maxY:1.852,hips:'Hips',head:'Head',hands:['LeftHand','RightHand'],arms:[['LeftUpperArm','LeftLowerArm'],['RightUpperArm','RightLowerArm']]},
+  spider:{file:'nexaris.glb',height:2.45,yaw:0,minY:0,maxY:1.852,hips:'Hips',head:'Head',hands:['LeftHand','RightHand'],arms:[['LeftUpperArm','LeftLowerArm'],['RightUpperArm','RightLowerArm']]},
   cat:{file:'persian-cat.glb',height:1.65,yaw:Math.PI/2,minY:-1.019,maxY:1.086,head:'head',neck:'neck',paws:['front_paw_L','front_paw_R'],fore:[['front_upper_L','front_lower_L'],['front_upper_R','front_lower_R']]},
   puppy:{file:'beagle.glb',height:1.35,yaw:0,minY:-.002,maxY:.564,head:'head',neck:'neck',tail:['tail1','tail2','tail3','tail4']},
 });
