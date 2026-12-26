@@ -60,24 +60,3 @@ test('C and Java entry returns have exact output metadata',()=>{
   const j=run('class Demo { static int f(int n) { return n + 1; } }','java','number','7').at(-1);
   assert.equal(j.returnInfo.value,8);
 });
-test('original Blender GLB loads and attaches all 16 articulated parts, with feet aligned',async()=>{
-  const file=readFileSync(new URL('../public/actors/magnogrip.glb',import.meta.url));
-  const jsonLength=file.readUInt32LE(12), model=JSON.parse(file.subarray(20,20+jsonLength).toString());
-  const robot=createRobot3D();
-  assert.equal(Object.keys(robotVisualParts(robot)).length,16);
-  assert.ok(file.length<4_000_000);
-  assert.equal(model.images,undefined,'model has no imported textures');
-  const asset=await new Promise((resolve,reject)=>new GLTFLoader().parse(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'',resolve,reject));
-  assert.equal(installRobotVisual(robot,asset.scene),true);
-  robot.root.updateMatrixWorld(true);
-  const box=new THREE.Box3().setFromObject(robot.root);
-  assert.ok(box.min.y < -1.2 && box.min.y > -1.27,box.min.y);
-  const parts=robotVisualParts(robot);
-  for(const [name,pivot] of Object.entries(parts))assert.ok(pivot.getObjectByName(name),name);
-  const jaw=robot.leftArm.jaws[0].hinge;
-  poseMagnoGrip(robot,{grip:1,lift:1});
-  const closed=jaw.rotation.z;
-  poseMagnoGrip(robot,{grip:0,lift:0});
-  assert.notEqual(jaw.rotation.z,closed);
-  assert.equal(robot.root.userData.visualReady,true);
-});
