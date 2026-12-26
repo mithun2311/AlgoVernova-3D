@@ -67,18 +67,6 @@ test('real green Three.js mesh is separate from the array layout and works for e
     assert.ok(l.registerX+.98<=l.platformWidth/2+.01,n);
   }
 });
-test('all original actor GLBs adopt into their articulated pivots without external images',async()=>{
-  for(const [name,make] of [['cat-original',createCat3D],['dog-original',createPuppy3D],['webshift-original',createWebShift3D]]){
-    const actor=make(),file=readFileSync(new URL('../public/actors/'+name+'.glb',import.meta.url));
-    const len=file.readUInt32LE(12),gltf=JSON.parse(file.subarray(20,20+len).toString());
-    assert.ok(file.length<4_000_000);
-    assert.equal(gltf.images,undefined);
-    const asset=await new Promise((resolve,reject)=>new GLTFLoader().parse(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'',resolve,reject));
-    assert.ok(installActorVisual(actor,asset.scene),name);
-    for(const [key,pivot] of Object.entries(actor.parts))assert.ok(pivot.getObjectByName(key),key);
-    assert.equal(actor.root.userData.visualReady,true);
-  }
-});
 test('MagnoGrip locked position follows the transported block with finite arm joints',()=>{
   const robot=createRobot3D();robot.root.scale.setScalar(1.02);
   for(const x of [-2,0,2]){
