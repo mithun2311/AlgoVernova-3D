@@ -5,10 +5,10 @@ Interactive 3D Algorithm & Custom Code Visualizer built with **React**, **Vite**
 ## Features
 - **True 3D WebGL Stage (Three.js)**: Interactive 3D array bars and 3D graph/tree nodes with orbit/zoom camera controls, glowing state highlights, and Web Audio sound effects.
 - **5 Selectable Visualization Modes** (four articulated characters and a character-free Normal mode):
-  - **WebShift 3D** - original Blender-generated web-swinging athlete with fiber-optic visor.
-  - **Robot 3D** - an original autonomous scanner with metallic armor, a teal visor, articulated joints, magnetic swap paths and glowing graph markers.
-  - **Cat 3D** - orange tabby with real shell-fur, slit-pupil eyes, whiskers, tapered tail. *Paw-Bat*: pounces and swats bars past each other along the floor; they tumble and wobble. Graphs: high leaps, leaves paw prints.
-  - **Dog 3D** - procedural beagle with a short coat, floppy ears, panting tongue, collar, plume tail. *Nose-Plow & Fetch*: bulldozes one bar with its snout (dust puffs) while the other bounds over it. Graphs: gallops along edges, buries bones.
+  - **Nexaris** — original energy-tether superhero using Idle, Walk and Grip clips.
+  - **MagnoGrip** — rigged industrial robot with code-driven walking and magnetic two-hand reach.
+  - **Persian Cat** — rigged orange Persian with fur, Idle/Walk clips and procedural paw reach.
+  - **Beagle** — rigged tricolor beagle with fur, Idle/Walk clips and procedural nose push.
   - **Normal (default)**: Clean glowing 3D pointer cones for focused learning and projectors.
 - **70 Built-in College & DSA Algorithms** (C, Java, Python with line-by-line highlighting, Time/Space complexity badges, Exam/Viva concept notes, Live Variable Watch, and Dry Run Trace Table):
   - **Basics**: Bubble Sort, Swap Two Numbers (no temp), Sum of Digits & Reverse, Armstrong Number, Fast Exponentiation, Count Vowels & Consonants, Reverse Array, Palindrome Check, Max & Second Max, Prime Check, Euclidean GCD, Factorial, Fibonacci, Prefix Sum
@@ -22,7 +22,7 @@ Interactive 3D Algorithm & Custom Code Visualizer built with **React**, **Vite**
 
 ## Working with the student lab
 
-Normal opens by default. Shared links preserve the selected character. The cat and dog are built procedurally in Three.js when selected. Neither loads a third-party model.
+Normal opens by default. Shared links preserve the selected character. The selected character loads its own local GLB on demand. Normal mode loads no character GLB.
 
 - **Trees** accept up to nine distinct keys in insertion order. Each snippet assumes a tree node with a key, left child and right child. The tree is constructed before the traversal starts.
 - **Matrices** accept rectangular inputs up to 8 × 8. Try `1,2,3;4,5,6`. Choose Matrix in Custom Code and pass the matrix, row count and column count to the entry function. The highlighted coordinates are zero-based. The tracer interprets the syntax described in Subset Rules, so general-purpose compiler features are unavailable.
@@ -84,14 +84,14 @@ Before charging customers, verify device/browser compatibility (including WebGL 
 
 ## Commercial release
 
-WebShift replaces the earlier branded hero model; the legacy skin ID remains compatible. Verify project branding and third-party dependency notices before distribution or sale. The automated test suite and build are release checks, not a legal clearance or independent security audit.
+Nexaris replaces the earlier hero model; the legacy skin ID remains compatible. Verify project branding and third-party dependency notices before distribution or sale. The automated test suite and build are release checks, not a legal clearance or independent security audit.
 
-## V5.1 actor assets and safe custom execution
+## V6 actor assets and safe custom execution
 
-All four actor meshes originate from `tools/build_magnogrip.py` and `tools/build_original_actors.py`. Copy the four supplied GLB assets into `public/actors/`. Blender is needed only to regenerate assets, not to run the website. The previous PNG character references are unused and are removed from this release.
+Place the finalized user-supplied rigged GLBs inside `public/actors/` using these exact names: `magnogrip.glb`, `nexaris.glb`, `persian-cat.glb`, and `beagle.glb`. The beagle's Draco-compressed mesh is decoded locally using the Three.js decoder bundled by Vite. No external CDN is needed. These assets replace the older rigid-pivot models. The `spider`, `cat`, `puppy`, `robot` and `exam` skin IDs are deliberately retained for older share links.
 
 Custom execution uses a bounded worker-based interpreter for documented C, Java and Python subsets. It is not CPython, javac or a native C compiler. Common list operations, sum, sorted, finite Python decimals, single-value Python input from Test Input, and the other listed helpers are now available; unsupported syntax receives a diagnostic. An uninitialized variable is an actual programming error. Never execute arbitrary submitted native code on a public server without process isolation, filesystem/network isolation, resource limits and a separate execution service. The browser-only project does not provide that service.
 
 Computed variables and explicit return values appear in a separate green WebGL register, not as extra members of the input array. On devices without WebGL, the separate accessible result summary remains available.
 
-The models have procedural textures and articulated pivots rather than full skeletal skinning; visual quality and performance still require testing across target devices.
+The new models are skinned GLBs. Animation mixers play existing clips, while bounded procedural joint aiming animates manipulation. MagnoGrip has no embedded clips. Physical contact and mobile/browser rendering require visual testing; the visualization is driven by recorded computation, not a physics simulation.
