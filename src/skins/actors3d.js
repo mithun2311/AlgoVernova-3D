@@ -27,7 +27,7 @@ export function installActorVisual(actor,scene){
       if(ch.isMesh||ch.isLine){resources(ch,old);joint.remove(ch);}
     }
     const part=visuals[i];part.removeFromParent();part.position.set(0,0,0);
-    part.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;if(n.material?.vertexColors)n.material.side=THREE.DoubleSide;}});
+    part.traverse(n=>{if(n.isMesh){n.castShadow=!n.name.includes('groomed directional coat');n.receiveShadow=true;if(n.material?.vertexColors)n.material.side=THREE.DoubleSide;}});
     joint.add(part);
   });
   old.forEach(r=>r.dispose());dispose(scene);
@@ -35,9 +35,18 @@ export function installActorVisual(actor,scene){
 }
 function load(actor,file){
   if(typeof window==='undefined')return actor;
-  new GLTFLoader().load((import.meta.env?.BASE_URL||'/')+'actors/'+file+'.glb',gltf=>{
-    if(!installActorVisual(actor,gltf.scene)&&!actor.root.userData.visualDisposed)console.warn('Actor rig missing visual parts:',file);
-  },undefined,e=>{if(!actor.root.userData.visualDisposed)console.warn('Using original lightweight fallback:',file,e);});
+  // Hide the simplified preview during asynchronous asset loading.
+  // Keep the original procedural rig only as a network-error fallback.
+  const pendingMeshes=[];
+  for (const joint of Object.values(actor.parts)) {
+    for (const mesh of joint.children) {
+      if (mesh.isMesh || mesh.isLine) { pendingMeshes.push(mesh); mesh.visible=false; }
+    }
+  }
+  const restoreFallback=()=>{if(!actor.root.userData.visualDisposed)pendingMeshes.forEach(mesh=>{mesh.visible=true;});};
+  new GLTFLoader().load((import.meta.env?.BASE_URL||'/')+'actors/'+file+'.glb?v=52',gltf=>{
+    if(!installActorVisual(actor,gltf.scene)&&!actor.root.userData.visualDisposed){restoreFallback();console.warn('Actor rig missing visual parts:',file);}
+  },undefined,e=>{if(!actor.root.userData.visualDisposed){restoreFallback();console.warn('Using original lightweight fallback:',file,e);}});
   return actor;
 }
 
@@ -148,11 +157,11 @@ export function createWebCocoon3D() {
   const g = new THREE.Group();
   const wire = new THREE.Mesh(
     new THREE.BoxGeometry(1, 1, 1, 3, 6, 3),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.85 })
+    new THREE.MeshBasicMaterial({ color: 0x67f5ff, wireframe: true, transparent: true, opacity: 0.85 })
   );
   const film = new THREE.Mesh(
     new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.22, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0x43d5ea, transparent: true, opacity: 0.22, depthWrite: false })
   );
   g.add(wire, film);
   g.userData.mats = [wire.material, film.material];
@@ -162,7 +171,7 @@ export function createWebCocoon3D() {
 
 export function createWebRing3D() {
   const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.85 });
+  const mat = new THREE.MeshBasicMaterial({ color: 0x67f5ff, transparent: true, opacity: 0.85 });
   [0.55, 0.7].forEach((r) => {
     const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012, 6, 24), mat);
     t.rotation.x = Math.PI / 2;
