@@ -4,7 +4,7 @@ import { SKINS, getSkin } from '../src/skins/skins.js';
 import { createRobot3D, createRobotMarker3D } from '../src/skins/robot3d.js';
 
 test('all original skins are retained and the robot is independently selectable', () => {
-  assert.deepEqual(SKINS.map(s => s.name), ['WebShift', 'Cat', 'Dog', 'Robot', 'Normal']);
+  assert.deepEqual(SKINS.map(s => s.name), ['Nexaris', 'Persian Cat', 'Beagle', 'MagnoGrip', 'Normal']);
   assert.equal(getSkin('spider').silk, true);
   assert.equal(getSkin('robot').silk, false);
   assert.equal(getSkin('exam').name, 'Normal');
